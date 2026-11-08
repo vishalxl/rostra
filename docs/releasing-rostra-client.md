@@ -38,20 +38,27 @@ dependency at one extracted archive. `cargo check` compiles that consumer in a
 fresh target directory, and `cargo metadata` confirms that every Rostra package
 came from the extracted artifacts rather than a sibling workspace source.
 
-This local patch is intentionally not a registry simulation. It proves that the
-artifacts form a compilable `rostra-client` closure before their versions exist
-on crates.io. It also compiles the extracted `rostra-p2p` artifact against the
-extracted `rostra-core` artifact, so a synchronized version bump does not depend
-on that version already existing in the registry. The check runs real
-`cargo publish --dry-run` verification for the first seven packages, which have no
-unpublished Rostra dependencies.
+This local patch checks that the artifacts form a compilable `rostra-client`
+closure before their versions exist on crates.io; it does not simulate registry
+resolution. A separate check compiles the extracted `rostra-p2p` artifact against
+the extracted `rostra-core` artifact and patches `rostra-jpeg-validate` to its
+extracted artifact, so a synchronized version bump does not depend on those
+versions already existing in the registry. The check runs real
+`cargo publish --dry-run` verification for the four utility packages, the JPEG
+validator and `rostra-p2p-api`, which have no unpublished Rostra dependencies
+at the current version.
 
-The extracted consumer explicitly enables `rostra-client-db/native-media-jpeg`,
-so the separately named, dependency-free JPEG validator must be packaged before
-the database. Its curated closure includes both upstream licenses, provenance,
-private source and regression fixtures; it does not claim the project's MPL
-license for upstream code. This is local validation only, not authorization to
-publish. There is no workspace-root decoder override required by consumers.
+The extracted consumer enables `rostra-client-db/native-media-jpeg` and
+`rostra-core/avatar-display`. Package the separately named, dependency-free JPEG
+validator before core and the database. Core's optional dependency on the
+still-unpublished `rostra-jpeg-validate` requires the temporary extracted-artifact
+patch during downstream packaging and the standalone p2p check, even with
+`avatar-display` disabled: Cargo resolves optional dependencies regardless of
+whether the feature is enabled. The validator's curated closure includes both
+upstream licenses, provenance, private source and regression fixtures; it does
+not claim the project's MPL license for upstream code. This is local validation
+only, not authorization to publish. Consumers do not need a workspace-root
+decoder override.
 
 
 ## Final registry validation and publication
@@ -89,12 +96,12 @@ cargo publish --dry-run -p rostra-client
 cargo publish -p rostra-client
 ```
 
-Apply the same dry-run-then-publish sequence to the first six packages. The
-final registry dry-runs prove what the local patch cannot: crates.io index
+Apply the same dry-run-then-publish sequence to all twelve packages in the list.
+The final registry dry-runs prove what the local patch cannot: crates.io index
 availability and normalized registry dependency resolution for each staged
 package. A dry-run never uploads; only the subsequent real publish validates
 credentials, package ownership, and the live upload service. Do not include
 `rostra-web-ui` or `axum-dpc-static-assets` in this release; they are outside
-this publication closure. After all ten versions are available and a fresh
-registry-only consumer succeeds, tag the unchanged release commit and publish
-that tag through the project's canonical Radicle remote.
+this publication closure. After all twelve package versions are available and a
+fresh registry-only consumer succeeds, tag the unchanged release commit and
+publish that tag through the project's canonical Radicle remote.

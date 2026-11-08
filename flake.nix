@@ -122,6 +122,7 @@
                     for combo in \
                       "--no-default-features" \
                       "--no-default-features --features raster-avatar" \
+                      "--no-default-features --features avatar-display" \
                       "--no-default-features --features bincode" \
                       "--no-default-features --features ed25519-dalek" \
                       "--no-default-features --features serde" \
@@ -136,6 +137,8 @@
                     done
                     cargo test --profile $CARGO_PROFILE --package rostra-core --features raster-avatar avatar::
                     cargo test --profile $CARGO_PROFILE --package rostra-core --features raster-avatar static_media::
+                    cargo test --profile $CARGO_PROFILE --package rostra-core --features avatar-display avatar_display::
+                    cargo clippy --profile $CARGO_PROFILE --package rostra-core --features avatar-display --lib --tests -- -D warnings
                     cargo test --profile $CARGO_PROFILE --package rostra-client-db --features native-media native_media::
                     cargo test --profile $CARGO_PROFILE --package rostra-client-db --features native-media-jpeg native_media::
                     cargo test --profile $CARGO_PROFILE --package rostra-jpeg-validate

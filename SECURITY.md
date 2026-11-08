@@ -453,6 +453,34 @@ avatar may be preserved byte-for-byte during unrelated profile edits, but must
 not be displayed through the native raster path without passing validation.
 This opt-in policy does not narrow web presentation or signed-event ingestion.
 
+The separate `avatar-display` feature adds
+`avatar_display::prepare_avatar_for_display` for retained native avatars. Static
+PNG/WebP retain the existing validator and original bytes. JPEG uses the existing
+fixed retained JFIF subset, not a new permissive decoder. GIF and noninterlaced
+APNG become fully composited straight-alpha RGBA8 frames, not flattened images
+or host decoder instructions. `image/png` can contain APNG; exact `image/apng`
+requires animation. The decoder validates every frame, including an excluded
+APNG default image. It checks APNG CRCs and complete zlib streams, GIF end codes
+and pixel counts, palette indices, frame geometry, blend and disposal. GIF uses
+a transparent background; APNG supports SOURCE/OVER and all disposal operations.
+APNG 16-bit samples become 8-bit; noncanonical color declarations, ICC and
+orientation metadata are unsupported. The decoder ignores GIF application
+metadata and interprets samples as sRGB. It clamps animation delays to
+20–60,000 milliseconds.
+
+The encoded source cap remains 1,000,000 bytes, with limits of 2048 pixels per
+axis and 4,000,000 canvas pixels. Animation adds limits of 128 frames, 16,000,000
+cumulative source pixels and 4,000,000 aggregate full-canvas output pixels
+(16,000,000 RGBA bytes).
+GIF is limited to 512 extensions and APNG to 4096 chunks. During decoding, the
+decoder keeps the source, canvas, optional disposal rollback, scratch space and
+output frames; host/JNI copies can coexist with them. These bounds are not a
+process RSS cap or CPU deadline. Hosts must serialize or otherwise bound decoding,
+bound cache memory, and stop animation offscreen or in the background. They
+retain and recheck the source event/revision and source MIME separately; decoded
+frames do not authenticate a projection or replace signed bytes. Selection, uploads,
+publication, signed ingestion and existing readers remain unchanged.
+
 The content renderer and `/media/...` route only embed and serve inline a
 declared type when its detected bytes match the intentional passive set: those
 image formats, plus MP4 and WebM video. Every other generic media response,

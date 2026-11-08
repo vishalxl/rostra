@@ -21,7 +21,6 @@ readonly registry_dry_run_packages=(
   rostra-util-fmt
   rostra-util-dedup-chan
   rostra-jpeg-validate
-  rostra-core
   rostra-p2p-api
 )
 
@@ -123,11 +122,14 @@ content_roots() {
 
 unpublished_dependencies() {
   case "$1" in
+    rostra-core)
+      printf '%s\n' rostra-jpeg-validate
+      ;;
     rostra-djot | rostra-dm)
-      printf '%s\n' rostra-core
+      printf '%s\n' rostra-jpeg-validate rostra-core
       ;;
     rostra-p2p)
-      printf '%s\n' rostra-core rostra-util-error
+      printf '%s\n' rostra-jpeg-validate rostra-core rostra-util-error
       ;;
     rostra-client-db)
       printf '%s\n' \
@@ -219,6 +221,7 @@ echo "Checking extracted rostra-p2p against extracted rostra-core"
 cat > "$patch_config" <<EOF
 [patch.crates-io]
 rostra-core = { path = "$tmpdir/crates/rostra-core-$version" }
+rostra-jpeg-validate = { path = "$tmpdir/crates/rostra-jpeg-validate-$version" }
 rostra-util-error = { path = "$tmpdir/crates/rostra-util-error-$version" }
 EOF
 (
@@ -267,6 +270,7 @@ publish = false
 [dependencies]
 rostra-client = "=$version"
 rostra-client-db = { version = "=$version", features = ["native-media-jpeg"] }
+rostra-core = { version = "=$version", features = ["avatar-display"] }
 
 [patch.crates-io]
 EOF
@@ -277,6 +281,7 @@ done
 cat > "$consumer/src/main.rs" <<'EOF'
 fn main() {
     let _: Option<rostra_client::Client> = None;
+    let _ = rostra_core::avatar_display::prepare_avatar_for_display("image/gif", &[]);
 }
 EOF
 
@@ -316,6 +321,6 @@ done
 cat <<'EOF'
 Validated all twelve local package artifacts, standalone rostra-p2p, and the
 isolated rostra-client consumer.
-Registry dry-runs for the four remaining packages require publishing their
+Registry dry-runs for the remaining packages require publishing their
 internal Rostra dependencies first; see docs/releasing-rostra-client.md.
 EOF

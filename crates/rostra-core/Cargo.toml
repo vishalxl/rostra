@@ -24,6 +24,7 @@ include = [
 [features]
 default = []
 raster-avatar = ["dep:png", "dep:image-webp", "dep:flate2"]
+avatar-display = ["raster-avatar", "dep:gif", "dep:weezl", "dep:rostra-jpeg-validate", "dep:crc32fast"]
 bincode = ["dep:bincode"]
 ed25519-dalek = ["dep:ed25519-dalek", "dep:rand"]
 serde = [
@@ -43,6 +44,10 @@ name = "event"
 harness = false
 
 [dependencies]
+gif = { workspace = true, optional = true }
+weezl = { workspace = true, optional = true }
+crc32fast = { workspace = true, optional = true }
+rostra-jpeg-validate = { workspace = true, optional = true }
 png = { workspace = true, optional = true }
 flate2 = { workspace = true, optional = true }
 image-webp = { workspace = true, optional = true }

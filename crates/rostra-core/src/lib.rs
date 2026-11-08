@@ -3,6 +3,8 @@ use std::str::FromStr;
 
 #[cfg(feature = "raster-avatar")]
 pub mod avatar;
+#[cfg(feature = "avatar-display")]
+pub mod avatar_display;
 #[cfg(feature = "bincode")]
 pub mod bincode;
 pub mod event;

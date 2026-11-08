@@ -191,7 +191,7 @@ pub(crate) fn png(data: &[u8], retained_display: bool) -> Result<(u32, u32), Ras
 /// PNG's pixel decoder tolerates missing zlib checksums after sufficient
 /// pixels. Require complete decompression separately, with bounded scratch and
 /// a cap covering sixteen-bit RGBA plus one filter byte per nonempty row.
-fn validate_png_zlib(compressed: &[u8], limit: u64) -> Result<(), RasterAvatarError> {
+pub(crate) fn validate_png_zlib(compressed: &[u8], limit: u64) -> Result<u64, RasterAvatarError> {
     let mut decoder = flate2::Decompress::new(true);
     let mut scratch = [0; 8192];
     loop {
@@ -208,7 +208,7 @@ fn validate_png_zlib(compressed: &[u8], limit: u64) -> Result<(), RasterAvatarEr
         }
         if status == flate2::Status::StreamEnd {
             return if decoder.total_in() == compressed.len() as u64 {
-                Ok(())
+                Ok(decoder.total_out())
             } else {
                 Err(RasterAvatarError::InvalidImage)
             };
