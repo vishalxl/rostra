@@ -156,6 +156,125 @@ function harness(targetSelector, initialValue = "") {
   return { context, picker, textarea, window: context };
 }
 
+function clipboardHarness(target) {
+  const app = harness(target);
+  const timers = [];
+  const notifications = [];
+  const previews = [];
+  let dialog = null;
+  let submissions = 0;
+  app.textarea.focus = () => assert.equal(dialog.open, false);
+  const attachForm = {
+    querySelector: () => ({ value: target }),
+    requestSubmit() { submissions++; },
+  };
+  const getElementById = app.context.document.getElementById;
+  app.context.document.getElementById = id => {
+    if (id === "attach-form") return attachForm;
+    if (id === "media-list") return dialog;
+    if (id === "media-upload-preview") return dialog?.preview;
+    return getElementById(id);
+  };
+  app.context.document.createElement = tagName => ({ tagName });
+  app.context.URL = {
+    createObjectURL(file) { previews.push(file); return `blob:${file.name}`; },
+    revokeObjectURL() {},
+  };
+  app.context.setTimeout = callback => timers.push(callback);
+  app.context.CustomEvent = class {
+    constructor(type, options) { this.type = type; this.detail = options.detail; }
+  };
+  app.context.dispatchEvent = event => notifications.push(event);
+  return {
+    ...app, previews, notifications,
+    get submissions() { return submissions; },
+    respond(responseTarget = target) {
+      const classes = new Set();
+      const media = { innerHTML: "", appendChild(child) { this.child = child; } };
+      const name = { textContent: "" };
+      const title = { textContent: "Select media to attach" };
+      const items = { style: {} };
+      const upload = { onclick() {} };
+      const close = { onclick() {}, lastChild: { textContent: "Close" } };
+      dialog = {
+        ...app.picker, dataset: { target: responseTarget },
+        preview: {
+          classList: { add: value => classes.add(value), remove: value => classes.delete(value) },
+          querySelector: selector => selector.endsWith("previewMedia") ? media : name,
+        },
+        querySelector: selector => ({
+          ".o-mediaList__title": title, ".o-mediaList__items": items,
+          ".o-mediaList__uploadButton": upload, ".o-mediaList__closeButton": close,
+        })[selector],
+        classes, media, name, title, items, upload, closeButton: close,
+      };
+      return dialog;
+    },
+    paste(file) {
+      const event = {
+        clipboardData: { items: [{ kind: "file", getAsFile: () => file }] },
+        preventDefault() { this.prevented = true; },
+      };
+      app.window.handleMediaPaste(event, "attach-form");
+      return event;
+    },
+    tick() { assert.ok(timers.length); timers.shift()(); },
+  };
+}
+
+test("successive image pastes preview the fresh response, not the retained picker", () => {
+  for (const target of [
+    "#new-post-content", "#news-post-content", "#inline-reply-content-42", "#shoutbox-input",
+  ]) {
+    const app = clipboardHarness(target);
+    for (const [index, finish] of ["attach", "cancel", "attach"].entries()) {
+      const file = { name: `image-${index}.png`, type: "image/png" };
+      assert.equal(app.paste(file).prevented, true);
+      assert.equal(app.submissions, index + 1);
+      app.tick(); // The old same-target dialog is still present while GET is pending.
+      assert.equal(app.previews.length, index);
+      const dialog = app.respond();
+      app.tick();
+      assert.equal(app.previews[index], file);
+      assert.equal(dialog.name.textContent, file.name);
+      assert.equal(dialog.media.child.src, `blob:${file.name}`);
+      assert.equal(dialog.classes.has("-active"), true);
+      assert.equal(dialog.items.style.display, "none");
+      if (finish === "attach") {
+        app.window.insertMediaSyntax(`EVENT-${index}`);
+        assert.equal(dialog.open, false);
+        assert.ok(app.textarea.value.includes(`rostra-media:EVENT-${index}`));
+      } else {
+        dialog.closeButton.onclick();
+        assert.equal(dialog.classes.has("-active"), false);
+        assert.equal(dialog.items.style.display, "");
+      }
+    }
+  }
+});
+
+test("clipboard preview waits for its target and reports a missing response", () => {
+  const app = clipboardHarness("#new-post-content");
+  const retained = app.respond();
+  app.paste({ name: "new.png", type: "image/png" });
+  app.tick();
+  assert.equal(retained.classes.has("-active"), false);
+  const other = app.respond("#shoutbox-input");
+  for (let attempt = 0; attempt < 49; attempt++) app.tick();
+  assert.equal(other.classes.has("-active"), false);
+  assert.equal(app.previews.length, 0);
+  assert.equal(app.notifications.length, 1);
+  assert.equal(app.notifications[0].detail.type, "error");
+});
+
+test("non-image clipboard content keeps ordinary paste behavior", () => {
+  const app = clipboardHarness("#new-post-content");
+  for (const file of [null, { name: "text.txt", type: "text/plain" }]) {
+    assert.equal(app.paste(file).prevented, undefined);
+  }
+  assert.equal(app.submissions, 0);
+});
+
 test("external link insertion replaces selected text and updates draft listeners", () => {
   const app = harness("#new-post-content", "before replace after");
   app.textarea.selectionStart = 7;

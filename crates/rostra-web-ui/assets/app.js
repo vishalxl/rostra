@@ -384,19 +384,21 @@ window.handleMediaPaste = function (event, attachFormId) {
   if (!attachForm) return;
 
   const target = attachForm.querySelector('input[name="target"]')?.value;
+  const previousDialog = document.getElementById("media-list");
   attachForm.requestSubmit();
-  previewMediaFileWhenDialogReady(file, target);
+  previewMediaFileWhenDialogReady(file, target, previousDialog);
 };
 
-function previewMediaFileWhenDialogReady(file, target, attempts = 0) {
+function previewMediaFileWhenDialogReady(file, target, previousDialog, attempts = 0) {
   const dialog = document.getElementById("media-list");
-  if (dialog && (!target || dialog.dataset.target === target)) {
+  // Closed pickers stay in the DOM until the next response replaces them.
+  if (dialog && dialog !== previousDialog && (!target || dialog.dataset.target === target)) {
     previewMediaFile(file, null);
     return;
   }
 
   if (attempts < 50) {
-    setTimeout(() => previewMediaFileWhenDialogReady(file, target, attempts + 1), 50);
+    setTimeout(() => previewMediaFileWhenDialogReady(file, target, previousDialog, attempts + 1), 50);
     return;
   }
 
