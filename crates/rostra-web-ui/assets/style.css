@@ -449,6 +449,7 @@ img.u-userImage {
 .o-topNav {
   display: flex;
   flex-wrap: nowrap;
+  justify-content: space-between;
   gap: 0.75rem;
 }
 
