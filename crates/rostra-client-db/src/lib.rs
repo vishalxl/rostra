@@ -127,6 +127,10 @@ mod social_post_receipt;
 pub mod social_post_request;
 #[cfg(test)]
 mod social_post_request_tests;
+mod social_post_scan;
+mod social_post_scan_ops;
+#[cfg(test)]
+mod social_post_scan_tests;
 mod table_ops;
 mod tables;
 mod tx_ops;
@@ -187,6 +191,9 @@ pub use self::self_followee::SelfFollowee;
 pub use self::social_post_materialization::{
     SOCIAL_POST_MATERIALIZATION_SCAN_MAX, SocialPostMaterialization,
     SocialPostMaterializationCursor, SocialPostMaterializationPage,
+};
+pub use self::social_post_scan::{
+    SocialPostScanPage, SocialPostScanRequest, SocialPostScanRow, SocialPostScanStop,
 };
 pub(crate) use self::tables::*;
 pub use self::tables::{
@@ -677,6 +684,9 @@ pub enum DbError {
     },
     #[snafu(display("Extension access to built-in table `{name}` is forbidden"))]
     ReservedExtensionTable { name: String },
+    /// A social-post scan encountered inconsistent stored index metadata.
+    #[snafu(display("Social-post scan index does not match its retained event"))]
+    SocialPostScanInvariant,
     #[snafu(display(
         "SocialPost materialization cursor {position} exceeds durable position {durable_next}"
     ))]
