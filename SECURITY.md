@@ -535,9 +535,20 @@ immediately when it is unavoidable. This accepted risk is inherent in the chosen
 in-place interaction; revisit it if `/unlock` gains third-party scripts, if the
 browser isolation model changes, or if another account-creation flow is added.
 
+For disposable test identities, account creation, import, recovery, signing, and
+routine test mutations are permitted and encouraged without asking. Existing
+user or development identities require explicit approval for those actions and
+for opening recovery pages or inspecting their structure. Neither authorization
+permits exposing credential values in command arguments, output, logs, snapshots,
+screenshots, or retained artifacts. Use only boolean or structural local checks;
+never print a secret. Prefer a separate disposable instance and isolated
+networking when available; isolation is a safeguard, not a prerequisite. Use
+the policy wrapper, task-unique browser sessions, origin checks, and cleanup.
+
 An authenticated browser grants signing authority and can start network-visible
 activity. Rostra's masked identity page still contains the recovery phrase in
-the DOM. Never open or inspect `/settings/identity`. Log out and verify
+the DOM. Opening or structurally inspecting `/settings/identity` for an existing
+identity requires explicit approval. Do not expose credential values. Log out and verify
 `/unlock` before closing. Browser or logout failure can leave server-memory
 authority; close the task session, remove its vault entry, report the failure,
 and restart `just dev` before relying on cleanup.

@@ -109,17 +109,30 @@ Read every captured image before claiming visual inspection, then delete it.
 Accessibility snapshots support structural inspection, not pixel-level visual
 claims. Remove the task-unique artifact directory on success and handled error.
 
+## Disposable test identities
+
+For disposable test identities, account creation, import, recovery, signing, and
+routine test mutations are permitted and encouraged without asking. Existing
+user or development identities require explicit approval for those actions and
+for opening recovery pages or inspecting their structure. Neither authorization
+permits exposing credential values in command arguments, output, logs, snapshots,
+screenshots, or retained artifacts. Use only boolean or structural local checks;
+never print a secret. Prefer a separate disposable instance and isolated
+networking when available; isolation is a safeguard, not a prerequisite. Use
+the policy wrapper, task-unique browser sessions, origin checks, and cleanup.
+
 ## Existing development identity
 
 The browser starts without signing authority. Obtain explicit user approval
 before unlocking the existing development identity. Unlocking can start
 network-visible activity and permits signed actions.
 
-Never generate or recover another account, activate Create Account, expose the
-mnemonic, open or inspect `/settings/identity`, or put the mnemonic in a command
+Opening or structurally inspecting `/settings/identity` for an existing identity
+requires explicit approval. Never expose the mnemonic or put it in a command
 argument, environment variable, prompt, log, snapshot, screenshot, or retained
-artifact. Every secure non-AJAX `/unlock` render embeds a fresh unused credential,
-so never snapshot, screenshot, capture page source, or inspect its DOM.
+artifact. Every secure non-AJAX `/unlock` render embeds a fresh unused
+server-generated credential, so never snapshot, screenshot, capture page source,
+or inspect its DOM in this workflow.
 
 Agent-browser has no transient password-stdin fill action. For an explicitly
 approved authenticated task, create a uniquely named, task-scoped encrypted
@@ -197,8 +210,10 @@ work. Never reuse a vault entry from an earlier task.
 
 Do not activate signing, publishing, following, reaction, profile mutation,
 deletion, upload, download, external-link, or other externally visible controls
-without user authorization. Loading development data can still update sessions
-and synchronization state.
+for an existing identity without user authorization. The disposable test
+permission above covers routine test signing and mutations; it does not authorize
+other actions. Loading development data can still update sessions and
+synchronization state.
 
 ## Failure handling
 
