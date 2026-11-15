@@ -8,6 +8,10 @@ mod mutable_social_post;
 #[cfg(all(test, feature = "serde"))]
 mod mutable_social_post_tests;
 #[cfg(feature = "serde")]
+mod social_media_validation;
+#[cfg(all(test, feature = "serde"))]
+mod social_media_validation_tests;
+#[cfg(feature = "serde")]
 mod supported_shoutbox;
 #[cfg(feature = "serde")]
 use std::str::FromStr as _;
@@ -450,22 +454,29 @@ impl EventContentKind for SocialMedia {
     }
 
     fn validate(&self) -> ContentValidationResult<()> {
-        // Limit media file size to 200MB
-        if 200 * 1024 * 1024 < self.data.len() {
+        Self::validate_lengths(self.mime.len(), self.data.len())
+    }
+}
+
+#[cfg(feature = "serde")]
+impl SocialMedia {
+    /// Validate media limits without requiring ownership of the media bytes.
+    fn validate_lengths(mime_len: usize, data_len: usize) -> ContentValidationResult<()> {
+        if 200 * 1024 * 1024 < data_len {
             return Err(ContentValidationError {
                 public_message: "File too large (max 200MB)".into(),
             });
         }
 
         // Validate MIME type length
-        if 100 < self.mime.len() {
+        if 100 < mime_len {
             return Err(ContentValidationError {
                 public_message: "MIME type too long".into(),
             });
         }
 
         // Don't allow empty data
-        if self.data.is_empty() {
+        if data_len == 0 {
             return Err(ContentValidationError {
                 public_message: "File is empty".into(),
             });

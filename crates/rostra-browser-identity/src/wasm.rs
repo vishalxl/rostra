@@ -7,7 +7,7 @@
 
 use std::cell::RefCell;
 
-use rostra_core::event::{Event, EventContentRaw, IrohNodeId};
+use rostra_core::event::{Event, EventContentUnsized, IrohNodeId};
 use rostra_core::id::RostraId;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -15,6 +15,12 @@ use zeroize::{Zeroize as _, Zeroizing};
 
 use crate::BrowserIdentity;
 use crate::protocol::SigningRequest;
+
+/// Identify the supported module ABI before handling any credential.
+#[unsafe(no_mangle)]
+pub extern "C" fn identity_version() -> u32 {
+    crate::protocol::BROWSER_IDENTITY_VERSION
+}
 
 #[derive(Default)]
 struct Runtime {
@@ -205,9 +211,9 @@ pub extern "C" fn identity_sign_event() -> usize {
             if runtime.input.len() != u32::from(event.content_len) as usize {
                 return Err("Event content length mismatch".into());
             }
-            let content = EventContentRaw::new(std::mem::take(&mut runtime.input));
+            let content = EventContentUnsized::from_slice(&runtime.input);
             let identity = runtime.identity.as_mut().ok_or("Identity is locked")?;
-            Ok(json!({ "signature": identity.sign(SigningRequest::Event { event, content }, now)? }))
+            Ok(json!({ "signature": identity.sign_event(event, content, now)? }))
         })();
         runtime.input.zeroize();
         runtime.output(result)

@@ -73,45 +73,7 @@ impl BrowserIdentity {
     ) -> Result<EventSignature, String> {
         match request {
             SigningRequest::Event { event, content } => {
-                if event.author != self.id()
-                    || event.version != 0
-                    || event.flags & !3 != 0
-                    || u32::from(event.content_len) as usize != content.as_ref().len()
-                    || content.as_ref().len() > crate::protocol::MAX_EVENT_CONTENT_BYTES
-                    || event.timestamp.as_u64().abs_diff(now_seconds) > 300
-                {
-                    return Err("Unsupported event proposal".into());
-                }
-                match event.kind {
-                    EventKind::NULL if content.as_ref().is_empty() && event.flags == 0 => {}
-                    EventKind::SOCIAL_POST => validate::<content_kind::SocialPost>(&content)?,
-                    EventKind::SOCIAL_VOTE => validate::<content_kind::SocialVote>(&content)?,
-                    EventKind::SOCIAL_PROFILE_UPDATE => {
-                        validate::<content_kind::SocialProfileUpdate>(&content)?
-                    }
-                    EventKind::SOCIAL_MEDIA => validate::<content_kind::SocialMedia>(&content)?,
-                    EventKind::SHOUTBOX => validate::<content_kind::Shoutbox>(&content)?,
-                    EventKind::FOLLOW | EventKind::UNFOLLOW => {
-                        validate::<content_kind::Follow>(&content)?
-                    }
-                    EventKind::NODE_ANNOUNCEMENT => {
-                        let announcement = content
-                            .deserialize_cbor::<content_kind::NodeAnnouncement>()
-                            .map_err(|_| "Invalid endpoint announcement")?;
-                        let content_kind::NodeAnnouncement::Iroh { addr } = announcement;
-                        if Some(addr) != self.endpoint {
-                            return Err("Unapproved transport endpoint".into());
-                        }
-                    }
-                    _ => return Err("Unsupported signing intent".into()),
-                }
-                let contentless_merge = event.kind == EventKind::NULL
-                    && content.as_ref().is_empty()
-                    && event.content_hash == rostra_core::ContentHash::ZERO;
-                if !contentless_merge && content.compute_content_hash() != event.content_hash {
-                    return Err("Content hash mismatch".into());
-                }
-                Ok(event.sign_by(self.secret()))
+                self.sign_event(event, &content, now_seconds)
             }
             SigningRequest::Discovery(proposal) => {
                 if proposal.id != self.id()
@@ -132,10 +94,59 @@ impl BrowserIdentity {
             }
         }
     }
+
+    /// Validate and sign borrowed encoded content without copying its owner.
+    pub fn sign_event(
+        &self,
+        event: rostra_core::event::Event,
+        content: &rostra_core::event::EventContentUnsized,
+        now_seconds: u64,
+    ) -> Result<EventSignature, String> {
+        if event.author != self.id()
+            || event.version != 0
+            || event.flags & !3 != 0
+            || u32::from(event.content_len) as usize != content.as_ref().len()
+            || content.as_ref().len() > crate::protocol::MAX_EVENT_CONTENT_BYTES
+            || event.timestamp.as_u64().abs_diff(now_seconds) > 300
+        {
+            return Err("Unsupported event proposal".into());
+        }
+        match event.kind {
+            EventKind::NULL if content.as_ref().is_empty() && event.flags == 0 => {}
+            EventKind::SOCIAL_POST => validate::<content_kind::SocialPost>(content)?,
+            EventKind::SOCIAL_VOTE => validate::<content_kind::SocialVote>(content)?,
+            EventKind::SOCIAL_PROFILE_UPDATE => {
+                validate::<content_kind::SocialProfileUpdate>(content)?
+            }
+            EventKind::SOCIAL_MEDIA => {
+                content_kind::SocialMedia::validate_encoded(content.as_ref())
+                    .map_err(|_| "Invalid public media intent")?
+            }
+            EventKind::SHOUTBOX => validate::<content_kind::Shoutbox>(content)?,
+            EventKind::FOLLOW | EventKind::UNFOLLOW => validate::<content_kind::Follow>(content)?,
+            EventKind::NODE_ANNOUNCEMENT => {
+                let announcement = content
+                    .deserialize_cbor::<content_kind::NodeAnnouncement>()
+                    .map_err(|_| "Invalid endpoint announcement")?;
+                let content_kind::NodeAnnouncement::Iroh { addr } = announcement;
+                if Some(addr) != self.endpoint {
+                    return Err("Unapproved transport endpoint".into());
+                }
+            }
+            _ => return Err("Unsupported signing intent".into()),
+        }
+        let contentless_merge = event.kind == EventKind::NULL
+            && content.as_ref().is_empty()
+            && event.content_hash == rostra_core::ContentHash::ZERO;
+        if !contentless_merge && content.compute_content_hash() != event.content_hash {
+            return Err("Content hash mismatch".into());
+        }
+        Ok(event.sign_by(self.secret()))
+    }
 }
 
 fn validate<T: EventContentKind>(
-    content: &rostra_core::event::EventContentRaw,
+    content: &rostra_core::event::EventContentUnsized,
 ) -> Result<(), String> {
     content
         .deserialize_cbor::<T>()

@@ -15,6 +15,12 @@ impl std::fmt::Display for EventContentUnsized {
     }
 }
 impl EventContentUnsized {
+    /// Borrow encoded event bytes without allocating an owned content buffer.
+    pub fn from_slice(bytes: &[u8]) -> &Self {
+        // SAFETY: Self is a transparent wrapper around [u8] with no invariants.
+        unsafe { &*(bytes as *const [u8] as *const Self) }
+    }
+
     pub fn as_slice(&self) -> &[u8] {
         &self.0
     }

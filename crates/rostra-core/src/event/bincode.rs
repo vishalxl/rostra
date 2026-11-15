@@ -6,6 +6,15 @@ use crate::id::RostraId;
 use crate::{ContentHash, EventId, MsgLen, ShortEventId};
 
 impl EventContentRaw {
+    /// Hash the exact encoded content.
+    pub fn compute_content_hash(&self) -> ContentHash {
+        EventContentUnsized::compute_content_hash(self)
+    }
+}
+
+impl EventContentUnsized {
+    /// Hash the exact encoded content, including when borrowed from a
+    /// transport.
     pub fn compute_content_hash(&self) -> ContentHash {
         blake3::hash(self.as_ref()).into()
     }

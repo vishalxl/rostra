@@ -8,6 +8,9 @@ use simple_dns::{CLASS, Name, Packet, ResourceRecord};
 /// encoded bytes per data byte; reserve bounded overhead for MIME and map keys.
 pub const MAX_EVENT_CONTENT_BYTES: usize = 400 * 1024 * 1024 + 1024;
 
+/// Browser module ABI and socket framing compatibility version.
+pub const BROWSER_IDENTITY_VERSION: u32 = 1;
+
 use crate::ShortEventId;
 use crate::event::{Event, EventContentRaw, IrohNodeId};
 use crate::id::RostraId;
