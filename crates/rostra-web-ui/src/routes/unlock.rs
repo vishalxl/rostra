@@ -182,7 +182,9 @@ impl UiState {
         trust_server: bool,
     ) -> RequestResult<Markup> {
         let notification = notification.into();
-        let create_account_button = if self.recovery_transport_secure() {
+        let create_account_button = if self.recovery_transport_secure()
+            && self.browser_identity_available
+        {
             fragment::button("o-unlockScreen__generateButton", "Create Account")
                 .button_type("button")
                 .title("Generate an identity locally in this browser.")
@@ -192,7 +194,7 @@ impl UiState {
             fragment::button("o-unlockScreen__generateButton", "Create Account")
                 .button_type("button")
                 .disabled(true)
-                .title("Account creation requires HTTPS or loopback-only access.")
+                .title("Account creation requires the browser signing module and HTTPS or loopback-only access.")
                 .call()
         };
         let content = html! {
@@ -265,7 +267,11 @@ impl UiState {
                             a href="/unlock?trust_server=true" { "Explicitly use server-trusted sign-in without JavaScript" }
                         }
                     }
-                    p id="identity-status" role="status" aria-live="polite" {}
+                    p id="identity-status" role="status" aria-live="polite" {
+                        @if !self.browser_identity_available {
+                            "Browser signing is unavailable: the server's WASM module is missing. Build with just build-browser-identity and rebuild/restart, or use the Nix package. Read-only and explicit server-trusted sign-in remain available."
+                        }
+                    }
                 }
                 @if !self.recovery_transport_secure() {
                     p ."o-unlockScreen_notice" {

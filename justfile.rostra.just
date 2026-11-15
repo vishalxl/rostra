@@ -65,10 +65,10 @@ _dev PORT OPEN_BROWSER:
       cargo watch \
         -d .1 \
         -i 'dev/**' \
-        -i 'crates/rostra-web-ui/assets/**' \
+        -i 'crates/rostra-web-ui/assets/browser-identity.wasm' \
         -i 'assets/**' \
         -s " \
-          cargo build --all-targets; \
+          just build-browser-identity && cargo build --all-targets && \
           ./target/debug/rostra \
             --data-dir "$ROSTRA_DATA_DIR" \
             web-ui \

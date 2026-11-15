@@ -124,6 +124,11 @@ pub enum PostError {
     /// The account signer is disconnected, timed out, or declined the request.
     #[snafu(display("Identity signer unavailable; reconnect and retry"))]
     SigningUnavailable,
+    /// All exact-session connections are already servicing an operation.
+    #[snafu(display(
+        "All browser signing connections are busy; wait for the pending operation before trying again"
+    ))]
+    SigningBusy,
     /// A signer supplied an invalid signature or a different account.
     #[snafu(display("Identity signer rejected the event"))]
     SigningRejected,

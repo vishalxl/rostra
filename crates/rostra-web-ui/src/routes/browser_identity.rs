@@ -1,11 +1,14 @@
 //! Challenge authentication and a same-origin, exact-session signing socket.
 
+#[cfg(test)]
+mod tests;
+
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use axum::Json;
 use axum::extract::ws::{Message, WebSocket};
-use axum::extract::{State, WebSocketUpgrade};
+use axum::extract::{Query, State, WebSocketUpgrade};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use futures_util::SinkExt as _;
@@ -173,8 +176,12 @@ pub(super) async fn socket(
     session: Session,
     headers: HeaderMap,
     ws: WebSocketUpgrade,
+    Query(version): Query<std::collections::HashMap<String, String>>,
 ) -> BrowserResult<Response> {
     same_origin(&state, &headers)?;
+    let compatible = version.get("v").is_some_and(|version| {
+        version == &rostra_browser_identity::protocol::BROWSER_IDENTITY_VERSION.to_string()
+    });
     let id = session
         .get::<UserSessionData>(SESSION_KEY)
         .await
@@ -184,12 +191,27 @@ pub(super) async fn socket(
     let token = SessionToken::from_session(&session).ok_or_else(failure)?;
     let handle = state.client(id).await.map_err(|_| failure())?;
     Ok(ws.max_message_size(4096).on_upgrade(move |mut socket| async move {
+        if !compatible {
+            let _ = socket.send(Message::Close(Some(axum::extract::ws::CloseFrame {
+                code: 4009,
+                reason: "Browser signing protocol changed; reload this page".into(),
+            }))).await;
+            return;
+        }
         let Ok(client) = handle.client_ref() else { return; };
         let (signer, mut pending) = BrowserSigner::new(id);
-        state.browser_signers.insert(token, signer.clone());
+        if !state.browser_signers.insert(token, signer.clone()) {
+            let _ = socket.send(Message::Close(Some(axum::extract::ws::CloseFrame {
+                code: 4008,
+                reason: "Session signing connection capacity reached".into(),
+            }))).await;
+            return;
+        }
         // The ready message prevents the UI from submitting before the
         // connection is installed in the session-authority map.
-        if socket.send(Message::Text("{\"ready\":true}".into())).await.is_ok() {
+        let ready = serde_json::json!({"ready": true,
+            "version": rostra_browser_identity::protocol::BROWSER_IDENTITY_VERSION});
+        if socket.send(Message::Text(ready.to_string().into())).await.is_ok() {
             tokio::select! {
                 _ = signer.closed() => {},
                 _ = async {
@@ -252,11 +274,10 @@ async fn service_socket(
                 }
             }
             request = pending.recv() => {
-                let Some(request) = request else { break; };
-                if request.reply.is_closed() { continue; }
+                let Some(mut request) = request else { break; };
+                if request.reply.is_closed() || request.deadline <= tokio::time::Instant::now() { continue; }
                 number += 1;
-                let timeout = request.request.timeout();
-                let reply = tokio::time::timeout(timeout, async {
+                let exchange = tokio::time::timeout_at(request.deadline, async {
                     use rostra_browser_identity::protocol::SigningRequest;
                     let (header, content) = match request.request {
                         SigningRequest::Event { event, content } => {
@@ -285,7 +306,11 @@ async fn service_socket(
                             _ => break None,
                         }
                     }
-                }).await;
+                });
+                let reply = tokio::select! {
+                    reply = exchange => reply,
+                    _ = request.reply.closed() => break,
+                };
                 let Ok(Some(reply)) = reply else { break; };
                 if reply.number != number { break; }
                 let Ok(Some(record)) = state.session_store.load(&Id(token.as_i128())).await else { break; };

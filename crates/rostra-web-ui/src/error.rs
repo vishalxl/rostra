@@ -163,6 +163,17 @@ impl IntoResponse for RequestError {
         if let Some(user_err) = find_in_chain::<UserRequestError>(&self) {
             return user_err.into_response();
         }
+        if let Some(error @ (PostError::SigningBusy | PostError::SigningUnavailable)) =
+            find_in_chain::<PostError>(&self)
+        {
+            return (
+                StatusCode::SERVICE_UNAVAILABLE,
+                AppJson(UserErrorResponse {
+                    message: error.to_string(),
+                }),
+            )
+                .into_response();
+        }
 
         let (status_code, message) = match self {
             RequestError::StateClient { redirect, .. }

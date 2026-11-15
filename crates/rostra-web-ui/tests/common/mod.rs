@@ -199,7 +199,7 @@ impl UiDriver {
     pub async fn identity_socket(&self) -> tokio_tungstenite::WebSocketStream<reqwest::Upgraded> {
         let response = self
             .client
-            .get(self.url("/identity/socket"))
+            .get(self.url("/identity/socket?v=1"))
             .header("Origin", &self.base_url)
             .header("Connection", "Upgrade")
             .header("Upgrade", "websocket")

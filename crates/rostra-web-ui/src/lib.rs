@@ -130,7 +130,9 @@ pub type UiStateClientResult<T> = result::Result<T, UiStateClientError>;
 
 pub struct UiState {
     /// Session-scoped browser connections; no identity secret is stored here.
-    browser_signers: browser_signer::BrowserSigners,
+    browser_signers: Arc<browser_signer::BrowserSigners>,
+    /// Whether the served asset directory contains the browser signing module.
+    browser_identity_available: bool,
     clients: MultiClient,
     default_profile: Option<RostraId>,
     welcome_redirect: Option<String>,
@@ -188,9 +190,13 @@ impl UiState {
         self.id_secret(token)
             .map(browser_signer::SessionSigner::Trusted)
             .or_else(|| {
-                self.browser_signers
-                    .get(token)
-                    .map(browser_signer::SessionSigner::Browser)
+                self.browser_signers.get(token).map(|signer| {
+                    browser_signer::SessionSigner::Browser {
+                        id: rostra_client::event_signer::EventSigner::id(&*signer),
+                        token,
+                        signers: self.browser_signers.clone(),
+                    }
+                })
             })
     }
 
@@ -372,6 +378,18 @@ async fn build_state_and_session(
     Option<Arc<StaticAssets>>,
     SessionManagerLayer<RedbSessionStore>,
 )> {
+    let source_assets = opts.serve_source_assets || is_rostra_dev_mode_set();
+    let identity_assets = if source_assets {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets")
+    } else {
+        opts.assets_dir.clone()
+    };
+    let browser_identity_available = identity_assets.join("browser-identity.wasm").is_file();
+    if !browser_identity_available {
+        tracing::warn!(
+            "Browser signing module missing: run just build-browser-identity and rebuild/restart the web UI, or use the Nix package. Server-trusted and read-only modes remain available."
+        );
+    }
     let assets = if opts.serve_source_assets || is_rostra_dev_mode_set() {
         None
     } else {
@@ -420,7 +438,8 @@ async fn build_state_and_session(
         });
     let loopback_http = !https_origin && loopback_bind && loopback_origin;
     let state = Arc::new(UiState {
-        browser_signers: browser_signer::BrowserSigners::default(),
+        browser_signers: Arc::default(),
+        browser_identity_available,
         clients,
         default_profile: opts.default_profile,
         welcome_redirect: opts.welcome_redirect.clone(),

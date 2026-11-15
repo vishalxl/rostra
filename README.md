@@ -49,13 +49,24 @@ Anyone can host their own public or private instance, or run Rostra locally.
 
 #### Using Cargo
 
-You can clone the git repository locally and run:
+Clone the repository and run:
 
 ```
+just build-browser-identity
 cargo run --bin rostra --release -- web-ui
 ```
 
-to start the web ui.
+The first command builds the browser signing module; the second starts the web
+UI. Building the module requires the Rust `wasm32-unknown-unknown` target, which
+the project's Nix development shell provides. Rebuild the module after changing
+the browser identity crate or its core dependencies. `just dev` rebuilds it on
+each rebuild, and the Nix package bundles it.
+
+Native/client-only Cargo builds do not require a WASM toolchain. Without the
+module, the web UI reports browser signing as unavailable; read-only and explicitly
+server-trusted sign-in remain available. For module or protocol version errors,
+rebuild/restart the web UI, then reload the page. There is no automatic
+fallback that sends the recovery phrase.
 
 **NOTE**: [`cargo install` can't bundle web UI assets embedded in the git
 repository, which are necessary for the web UI to work.](https://github.com/dpc/rostra/discussions/7).

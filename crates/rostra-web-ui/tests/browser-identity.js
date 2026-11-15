@@ -35,6 +35,7 @@ async function identity() {
     new Uint8Array(runtime.memory.buffer, ptr, content.length).set(content);
     return result(runtime.identity_sign_event());
   };
+  command.memoryBytes = () => runtime.memory.buffer.byteLength;
   return command;
 }
 
@@ -55,6 +56,13 @@ test("binary WASM signing preserves the full existing 200MiB media boundary", as
   assert.throws(() => command.binary(fixture.event, new Uint8Array(0), 1_700_000_000), /length/);
   const signed = command.binary(fixture.event, content, 1_700_000_000);
   assert.equal(signed.signature, fixture.signature);
+  // Linear-memory extent, not RSS: catch a second encoded-body allocation.
+  assert.ok(command.memoryBytes() < content.length + 8 * 1024 * 1024,
+    `WASM memory grew to ${command.memoryBytes()} bytes`);
+  // One extra decoded byte, without allocating another full fixture.
+  content.writeUInt32BE(fixture.data_len + 1, prefix.length - 4);
+  content.fill(0, content.length - 2);
+  assert.throws(() => command.binary(fixture.event, content, 1_700_000_000), /media intent/);
 });
 
 test("WASM preserves raw-entropy Ed25519 identity and restores only authenticated ciphertext", async () => {
@@ -87,17 +95,21 @@ test("WASM preserves raw-entropy Ed25519 identity and restores only authenticate
   assert.throws(() => nextPage({ command: "recover" }), /locked/);
 });
 
-function harness({ phrase, id, moduleFails = false, storageFails = false, restore }) {
+function harness({ phrase, id, moduleFails = false, storageFails = false, restore, storedText, intercept, wasmBytes = wasm }) {
   const requests = [];
   const values = new Map();
-  if (restore) values.set("rostra.browser-identity.v1", JSON.stringify(restore));
+  if (restore) values.set("rostra.browser-identity.v1", storedText ?? JSON.stringify(restore));
   let connected;
   const connection = new Promise((resolve) => { connected = resolve; });
   let submit;
   let destination;
   const field = { value: phrase, removeAttribute() { delete this.name; } };
   const trust = { checked: false, addEventListener() {} };
-  const status = { textContent: "" };
+  const status = { textContent: "", appendChild(node) { this.button = node; } };
+  const listeners = {};
+  const timers = new Map();
+  const sockets = [];
+  const recovery = { value: "" };
   const form = {
     dataset: {},
     querySelector(selector) {
@@ -111,18 +123,22 @@ function harness({ phrase, id, moduleFails = false, storageFails = false, restor
   };
   const document = {
     body: {},
-    querySelector: (selector) => selector === ".o-unlockScreen__form" && !restore ? form : null,
+    querySelector: (selector) => selector === ".o-unlockScreen__form" && !restore ? form :
+      selector === "[data-browser-recovery]" ? recovery : null,
     querySelectorAll: () => [],
     getElementById: () => status,
-    addEventListener() {},
+    addEventListener(name, callback) { listeners[name] = callback; },
+    createElement() { return { addEventListener(name, callback) { this[name] = callback; } }; },
   };
   const generation = "ab".repeat(32);
   const key = Array(32).fill(9);
   const fetch = async (path, options) => {
     requests.push({ path, options });
-    if (path.endsWith(".wasm")) {
+    const overridden = await intercept?.(path, options);
+    if (overridden) return overridden;
+    if (path.includes(".wasm")) {
       if (moduleFails) throw new Error("module unavailable");
-      return { ok: true, arrayBuffer: async () => wasm };
+      return { ok: true, arrayBuffer: async () => wasmBytes };
     }
     const result = path.endsWith("/challenge") ?
       { nonce: "01".repeat(32), origin: "https://example.test", endpoint } :
@@ -130,9 +146,9 @@ function harness({ phrase, id, moduleFails = false, storageFails = false, restor
     return { ok: true, json: async () => result };
   };
   vm.runInNewContext(glue, {
-    document, window: { isSecureContext: true, addEventListener() {} },
+    document, window: { isSecureContext: true, addEventListener(name, callback) { listeners[name] = callback; } },
     location: { origin: "https://example.test", href: "https://example.test/following", protocol: "https:",
-      assign: (url) => { destination = url; } },
+      assign: (url) => { destination = url; }, reload: () => { destination = "reload"; } },
     localStorage: {
       setItem(name, value) { if (storageFails) throw new Error("storage unavailable"); values.set(name, value); },
       getItem: (name) => values.get(name) ?? null,
@@ -140,14 +156,18 @@ function harness({ phrase, id, moduleFails = false, storageFails = false, restor
     },
     MutationObserver: class { observe() {} },
     WebSocket: class {
-      constructor() { this.sent = []; connected(this); }
+      constructor() { this.sent = []; sockets.push(this); connected(this); }
       send(value) { this.sent.push(JSON.parse(value)); }
       close() { this.closed = true; }
     },
     TextEncoder, TextDecoder, Uint8Array, ArrayBuffer, WebAssembly, URL, crypto: webcrypto,
-    fetch, clearTimeout() {}, console,
+    AbortController, DOMException,
+    fetch, clearTimeout(id) { timers.delete(id); },
+    setTimeout(callback) { const id = Symbol(); timers.set(id, callback); return id; }, console,
   });
-  return { requests, values, field, status, connection, destination: () => destination,
+  return { requests, values, field, status, connection, sockets, timers, listeners, recovery,
+    destination: () => destination,
+    retry() { const [id, callback] = timers.entries().next().value; timers.delete(id); callback(); },
     submit: () => submit({ preventDefault() {}, stopImmediatePropagation() {} }) };
 }
 
@@ -165,7 +185,7 @@ test("restored signing accepts one paired binary frame and rejects malformed fra
   for (const mode of ["valid", "unexpected", "repeated", "truncated"]) {
     const ui = harness({ id, restore: wrapped });
     const socket = await ui.connection;
-    socket.onmessage({ data: '{"ready":true}' });
+    socket.onmessage({ data: '{"ready":true,"version":1}' });
     if (mode !== "unexpected") socket.onmessage({ data: header });
     if (mode === "repeated") socket.onmessage({ data: header });
     else socket.onmessage({ data: new ArrayBuffer(mode === "truncated" ? 1 : 0) });
@@ -192,7 +212,7 @@ test("default login sends proof only, stores ciphertext only, and navigates norm
   assert.equal(ui.field.value, "");
   assert.equal(ui.destination(), "https://example.test/");
   assert.deepEqual(ui.requests.map(({ path }) => path), [
-    "/assets/browser-identity.wasm", "/identity/challenge", "/identity/prove", "/identity/session",
+    "/assets/browser-identity.wasm?v=dev", "/identity/challenge", "/identity/prove", "/identity/session",
   ]);
   assert.ok(!JSON.stringify(ui.requests).includes(phrase));
   assert.equal(ui.values.size, 1);
@@ -212,8 +232,164 @@ test("module or storage failure cannot cause default secret upload", async () =>
     assert.equal(ui.field.name, undefined);
     assert.equal(ui.destination(), undefined);
     assert.equal(ui.values.size, 0);
-    assert.ok(ui.requests.every(({ path }) => path.endsWith(".wasm")));
+    assert.ok(ui.requests.every(({ path }) => path.includes(".wasm")));
     assert.ok(!JSON.stringify(ui.requests).includes(phrase));
     assert.match(ui.status.textContent, /No identity secret/);
+  }
+});
+
+async function wrappedFixture() {
+  const command = await identity();
+  const { id } = command({ command: "generate", entropy: Array(32).fill(7) });
+  const { wrapped } = command({ command: "wrap", key: Array(32).fill(9),
+    generation: "ab".repeat(32), nonce: Array(24).fill(3) });
+  return { id, restore: wrapped };
+}
+
+async function settle() {
+  for (let count = 0; count < 15; count++) await new Promise(setImmediate);
+}
+
+test("stale restore cannot undo logout, storage replacement or pagehide at either await", async () => {
+  for (const phase of ["/identity/session", ".wasm"]) {
+    for (const action of ["logout", "storage", "pagehide"]) {
+      let release;
+      let entered;
+      const waiting = new Promise((resolve) => { entered = resolve; });
+      const held = new Promise((resolve) => { release = resolve; });
+      const ui = harness({ ...await wrappedFixture(), intercept: async (path) => {
+        if (path.includes(phase)) { entered(); await held; }
+      } });
+      await waiting;
+      if (action === "logout") ui.listeners.submit({ target: { action: "/unlock/logout" } });
+      else if (action === "storage") {
+        ui.values.set("rostra.browser-identity.v1", JSON.stringify({ generation: "new" }));
+        ui.listeners.storage({ key: "rostra.browser-identity.v1" });
+      } else ui.listeners.pagehide();
+      release();
+      await settle();
+      assert.equal(ui.sockets.length, 0);
+      assert.equal(ui.recovery.value, "");
+      assert.equal(ui.timers.size, 0);
+      if (action === "logout") assert.equal(ui.values.size, 0);
+      if (action === "storage") assert.equal(JSON.parse([...ui.values.values()][0]).generation, "new");
+    }
+  }
+});
+
+test("transient session and module failures retry without reload or losing ciphertext", async () => {
+  for (const phase of ["/identity/session", ".wasm"]) {
+    let fails = true;
+    const ui = harness({ ...await wrappedFixture(), intercept: (path) => {
+      if (path.includes(phase) && fails) { fails = false; throw new TypeError("offline"); }
+    } });
+    await settle();
+    assert.equal(ui.values.size, 1);
+    assert.equal(ui.timers.size, 1);
+    ui.retry();
+    const socket = await ui.connection;
+    socket.onmessage({ data: '{"ready":true,"version":1}' });
+    assert.match(ui.status.textContent, /ready/);
+    // A later reconnect with a loaded runtime must also retry transient failure.
+    fails = true;
+    socket.onclose({ code: 1006 });
+    ui.retry();
+    await settle();
+    if (phase === "/identity/session") assert.equal(ui.timers.size, 1);
+  }
+});
+
+test("capacity does not reconnect until explicit retry, and BFCache reloads cookie state", async () => {
+  const ui = harness(await wrappedFixture());
+  const socket = await ui.connection;
+  socket.onclose({ code: 4008 });
+  assert.equal(ui.timers.size, 0);
+  assert.match(ui.status.textContent, /Other tabs/);
+  ui.status.button.click();
+  await settle();
+  assert.equal(ui.sockets.length, 2);
+  ui.listeners.pagehide();
+  ui.listeners.pageshow({ persisted: true });
+  assert.equal(ui.destination(), "reload");
+});
+
+test("concurrent login submits are serialized and late login cannot persist after pagehide", async () => {
+  const command = await identity();
+  const { id } = command({ command: "generate", entropy: Array(32).fill(7) });
+  const { phrase } = command({ command: "recover" });
+  let release;
+  let entered;
+  const waiting = new Promise((resolve) => { entered = resolve; });
+  const held = new Promise((resolve) => { release = resolve; });
+  const ui = harness({ id, phrase, intercept: async (path) => {
+    if (path === "/identity/prove") { entered(); await held; }
+  } });
+  const first = ui.submit();
+  await waiting;
+  await ui.submit();
+  assert.equal(ui.requests.filter(({ path }) => path === "/identity/challenge").length, 1);
+  ui.listeners.pagehide();
+  release();
+  await first;
+  assert.equal(ui.values.size, 0);
+  assert.equal(ui.destination(), undefined);
+  assert.equal(ui.requests.filter(({ path }) => path === "/identity/session").length, 0);
+});
+
+test("expiry forgets only the captured generation; protocol errors stop automatic retries", async () => {
+  let release;
+  let entered;
+  const waiting = new Promise((resolve) => { entered = resolve; });
+  const held = new Promise((resolve) => { release = resolve; });
+  const ui = harness({ ...await wrappedFixture(), intercept: async (path) => {
+    if (path === "/identity/session") {
+      entered(); await held;
+      return { ok: false, status: 403 };
+    }
+  } });
+  await waiting;
+  ui.values.set("rostra.browser-identity.v1", JSON.stringify({ generation: "replacement" }));
+  release();
+  await settle();
+  assert.equal(JSON.parse([...ui.values.values()][0]).generation, "replacement");
+  assert.equal(ui.timers.size, 0);
+  const skew = harness(await wrappedFixture());
+  const socket = await skew.connection;
+  socket.onmessage({ data: '{"ready":true,"version":999}' });
+  assert.equal(skew.timers.size, 0);
+  assert.equal(socket.closed, true);
+  assert.match(skew.status.textContent, /version mismatch/);
+});
+
+test("missing, invalid and incompatible modules provide terminal diagnostics and explicit recovery", async () => {
+  for (const mode of ["missing", "invalid", "version"]) {
+    let broken = true;
+    const ui = harness({ ...await wrappedFixture(), intercept: (path) => {
+      if (!path.includes(".wasm") || !broken) return;
+      if (mode === "missing") return { ok: false, status: 404 };
+      return { ok: true, arrayBuffer: async () => mode === "invalid" ? new Uint8Array(0) :
+        new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]) };
+    } });
+    await settle();
+    assert.equal(ui.sockets.length, 0);
+    assert.equal(ui.timers.size, 0);
+    assert.match(ui.status.textContent, /missing|invalid|version mismatch/);
+    assert.equal(ui.values.size, 1);
+    broken = false;
+    ui.status.button.click();
+    const socket = await ui.connection;
+    socket.onmessage({ data: '{"ready":true,"version":1}' });
+    assert.match(ui.status.textContent, /ready/);
+  }
+});
+
+test("null or malformed stored ciphertext is terminal rather than a reconnect loop", async () => {
+  for (const storedText of ["null", "{"]) {
+    const ui = harness({ ...await wrappedFixture(), storedText });
+    await settle();
+    assert.equal(ui.sockets.length, 0);
+    assert.equal(ui.timers.size, 0);
+    assert.equal(ui.requests.length, 0);
+    assert.match(ui.status.textContent, /Import your recovery phrase/);
   }
 });

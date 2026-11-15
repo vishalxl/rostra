@@ -1,5 +1,6 @@
 use std::env;
 use std::fs::create_dir_all;
+use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 
 fn main() {
@@ -20,6 +21,11 @@ fn main() {
     let assets_out_dir = out_dir.join("assets");
 
     std::fs::create_dir_all(&assets_out_dir).expect("Create out assets dir");
+    // Do not retain a previously supplied module after a clean native-only build.
+    let module_out = assets_out_dir.join("browser-identity.wasm");
+    if module_out.exists() {
+        std::fs::remove_file(&module_out).expect("Remove stale browser identity module");
+    }
 
     copy_files(&PathBuf::from("assets"), &assets_out_dir);
     println!("cargo:rerun-if-env-changed=ROSTRA_BROWSER_IDENTITY_WASM");
@@ -28,6 +34,22 @@ fn main() {
         std::fs::copy(wasm, assets_out_dir.join("browser-identity.wasm"))
             .expect("Copy browser identity WASM");
     }
+    if !module_out.exists() {
+        println!(
+            "cargo:warning=Browser signing WASM is missing. For the web UI run just build-browser-identity before cargo build, or use the Nix package. Native-only builds do not need WASM."
+        );
+    }
+    let mut version = std::collections::hash_map::DefaultHasher::new();
+    std::fs::read("assets/browser-identity.js")
+        .expect("Read identity glue")
+        .hash(&mut version);
+    std::fs::read(&module_out)
+        .unwrap_or_default()
+        .hash(&mut version);
+    println!(
+        "cargo:rustc-env=ROSTRA_IDENTITY_ASSET_VERSION={:016x}",
+        version.finish()
+    );
 }
 
 fn copy_files(src_dir: &Path, dst_dir: &Path) {

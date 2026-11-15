@@ -1,5 +1,8 @@
 //! Exact-session signing connections; never an account-global authority cache.
 
+#[cfg(test)]
+mod tests;
+
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -10,7 +13,7 @@ use rostra_client::error::{PostError, PostResult};
 use rostra_client::event_signer::EventSigner;
 use rostra_core::event::{Event, EventContentRaw, EventSignature};
 use rostra_core::id::{RostraId, RostraIdSecretKey};
-use tokio::sync::{Notify, mpsc, oneshot};
+use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore, mpsc, oneshot};
 
 use crate::SessionToken;
 
@@ -68,14 +71,33 @@ impl BrowserSigners {
     }
 
     /// Keep a bounded set of tabs alive without replacing their authority.
-    pub fn insert(&self, token: SessionToken, signer: Arc<BrowserSigner>) {
+    pub fn insert(&self, token: SessionToken, signer: Arc<BrowserSigner>) -> bool {
         let mut sessions = self.signers.lock().unwrap();
         let connections = sessions.entry(token).or_default();
         connections.retain(|signer| signer.active.load(Ordering::SeqCst));
         if connections.len() >= 8 {
-            connections.remove(0).revoke();
+            return false;
         }
         connections.push(signer);
+        true
+    }
+
+    /// Admit foreground work on an idle connection from this session only.
+    async fn request(
+        &self,
+        token: SessionToken,
+        request: SigningRequest,
+    ) -> PostResult<EventSignature> {
+        let deadline = tokio::time::Instant::now() + request.timeout();
+        let selected = {
+            let sessions = self.signers.lock().unwrap();
+            let connections = sessions.get(&token).ok_or(PostError::SigningUnavailable)?;
+            connections
+                .iter()
+                .find_map(|signer| signer.reserve().map(|permit| (signer.clone(), permit)))
+        };
+        let (signer, permit) = selected.ok_or(PostError::SigningBusy)?;
+        signer.request(request, deadline, permit).await
     }
 
     /// Immediately revoke authority on logout or any account/mode change.
@@ -107,6 +129,10 @@ pub(crate) struct PendingSignature {
     pub request: SigningRequest,
     /// One-use reply path, dropped on cancellation.
     pub reply: oneshot::Sender<EventSignature>,
+    /// One deadline includes admission, transport and response processing.
+    pub deadline: tokio::time::Instant,
+    /// Keep the socket busy even when its caller abandons the response.
+    pub _permit: OwnedSemaphorePermit,
 }
 
 /// An authenticated browser connection, revocable even while handlers hold it.
@@ -119,18 +145,21 @@ pub(crate) struct BrowserSigner {
     active: AtomicBool,
     /// Wake queued operations promptly on logout/disconnection.
     revoked: Notify,
+    /// No queue behind an occupied socket, particularly a large media exchange.
+    capacity: Arc<Semaphore>,
 }
 
 impl BrowserSigner {
     /// Create an account-scoped channel; the socket owns the receiver.
     pub fn new(id: RostraId) -> (Arc<Self>, mpsc::Receiver<PendingSignature>) {
-        let (send, receive) = mpsc::channel(4);
+        let (send, receive) = mpsc::channel(1);
         (
             Arc::new(Self {
                 id,
                 send,
                 active: AtomicBool::new(true),
                 revoked: Notify::new(),
+                capacity: Arc::new(Semaphore::new(1)),
             }),
             receive,
         )
@@ -155,18 +184,34 @@ impl BrowserSigner {
         }
     }
 
-    async fn request(&self, request: SigningRequest) -> PostResult<EventSignature> {
-        let timeout = request.timeout();
+    fn reserve(&self) -> Option<OwnedSemaphorePermit> {
+        self.active
+            .load(Ordering::SeqCst)
+            .then(|| self.capacity.clone().try_acquire_owned().ok())
+            .flatten()
+    }
+
+    async fn request(
+        &self,
+        request: SigningRequest,
+        deadline: tokio::time::Instant,
+        permit: OwnedSemaphorePermit,
+    ) -> PostResult<EventSignature> {
         if !self.active.load(Ordering::SeqCst) {
             return Err(PostError::SigningUnavailable);
         }
         let (reply, receive) = oneshot::channel();
         self.send
-            .try_send(PendingSignature { request, reply })
+            .try_send(PendingSignature {
+                request,
+                reply,
+                deadline,
+                _permit: permit,
+            })
             .map_err(|_| PostError::SigningUnavailable)?;
         let signature = tokio::select! {
             _ = self.closed() => return Err(PostError::SigningUnavailable),
-            result = tokio::time::timeout(timeout, receive) =>
+            result = tokio::time::timeout_at(deadline, receive) =>
                 result.map_err(|_| PostError::SigningUnavailable)?
                     .map_err(|_| PostError::SigningUnavailable)?,
         };
@@ -187,15 +232,32 @@ impl EventSigner for BrowserSigner {
         event: Event,
         content: &EventContentRaw,
     ) -> PostResult<EventSignature> {
-        self.request(SigningRequest::Event {
+        // Maintenance never queues ahead of foreground work. Give runnable
+        // HTTP handlers first admission, then skip this attempt if occupied.
+        tokio::task::yield_now().await;
+        let request = SigningRequest::Event {
             event,
             content: content.clone(),
-        })
+        };
+        let deadline = tokio::time::Instant::now() + request.timeout();
+        self.request(
+            request,
+            deadline,
+            self.reserve().ok_or(PostError::SigningBusy)?,
+        )
         .await
     }
 
     async fn sign_discovery(&self, discovery: Discovery) -> PostResult<EventSignature> {
-        self.request(SigningRequest::Discovery(discovery)).await
+        tokio::task::yield_now().await;
+        let request = SigningRequest::Discovery(discovery);
+        let deadline = tokio::time::Instant::now() + request.timeout();
+        self.request(
+            request,
+            deadline,
+            self.reserve().ok_or(PostError::SigningBusy)?,
+        )
+        .await
     }
 }
 
@@ -205,14 +267,22 @@ pub(crate) enum SessionSigner {
     /// Explicit, supported server-trusted mode.
     Trusted(RostraIdSecretKey),
     /// Browser signing mode; confers no server-side DM or root-recovery access.
-    Browser(Arc<BrowserSigner>),
+    Browser {
+        /// Session registry consulted at signing time, not HTTP extraction
+        /// time.
+        signers: Arc<BrowserSigners>,
+        /// Exact requesting session; never select another session's tab.
+        token: SessionToken,
+        /// Authenticated account, fixed for the lifetime of the operation.
+        id: RostraId,
+    },
 }
 
 impl EventSigner for SessionSigner {
     fn id(&self) -> RostraId {
         match self {
             Self::Trusted(secret) => secret.id(),
-            Self::Browser(signer) => signer.id(),
+            Self::Browser { id, .. } => *id,
         }
     }
 
@@ -223,7 +293,17 @@ impl EventSigner for SessionSigner {
     ) -> PostResult<EventSignature> {
         match self {
             Self::Trusted(secret) => secret.sign_event(event, content).await,
-            Self::Browser(signer) => signer.sign_event(event, content).await,
+            Self::Browser { signers, token, .. } => {
+                signers
+                    .request(
+                        *token,
+                        SigningRequest::Event {
+                            event,
+                            content: content.clone(),
+                        },
+                    )
+                    .await
+            }
         }
     }
 }

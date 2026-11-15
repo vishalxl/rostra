@@ -211,7 +211,7 @@ async fn tabs_coexist_and_revocation_closes_every_connection() {
         let message = socket.next().await.unwrap().unwrap();
         assert_eq!(
             serde_json::from_str::<Value>(message.to_text().unwrap()).unwrap(),
-            json!({"ready": true})
+            json!({"ready": true, "version": 1})
         );
     }
     // Serve the first tab's maintenance request, proving the second tab did not
@@ -238,12 +238,15 @@ async fn tabs_coexist_and_revocation_closes_every_connection() {
             response = driver.post_new("browser signed integration post") => response,
             _ = async {
                 loop {
-                    let (number, request) = next_proposal(&mut first).await;
+                    let (socket, (number, request)) = tokio::select! {
+                        proposal = next_proposal(&mut first) => (&mut first, proposal),
+                        proposal = next_proposal(&mut second) => (&mut second, proposal),
+                    };
                     let signature = identity.sign(
                         request,
                         time::OffsetDateTime::now_utc().unix_timestamp() as u64,
                     ).unwrap();
-                    first.send(tokio_tungstenite::tungstenite::Message::Text(json!({
+                    socket.send(tokio_tungstenite::tungstenite::Message::Text(json!({
                         "number": number, "signature": signature,
                     }).to_string().into())).await.unwrap();
                 }
@@ -272,6 +275,66 @@ async fn tabs_coexist_and_revocation_closes_every_connection() {
         .await
         .expect("logout must close every tab");
     }
+    server.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn ninth_tab_does_not_cancel_pending_write_and_frozen_leader_does_not_block_idle_tab() {
+    let server = TestServer::start().await;
+    let driver = server.driver();
+    let mut identity = BrowserIdentity::from_entropy(rand::random());
+    authenticate(&driver, &mut identity).await;
+    let mut first = driver.identity_socket().await;
+    assert!(first.next().await.unwrap().unwrap().is_text());
+    // Leave the leader's maintenance signature outstanding, as with a frozen tab.
+    let _maintenance = next_proposal(&mut first).await;
+    let mut second = driver.identity_socket().await;
+    assert!(second.next().await.unwrap().unwrap().is_text());
+    let posting = driver.post_new("capacity regression pending write");
+    tokio::pin!(posting);
+    let (number, request) = tokio::select! {
+        proposal = next_proposal(&mut second) => proposal,
+        response = &mut posting => panic!("write completed without signature: {}", response.status()),
+        _ = tokio::time::sleep(std::time::Duration::from_secs(5)) => panic!("idle tab was not selected"),
+    };
+    let mut others = Vec::new();
+    for _ in 0..6 {
+        let mut socket = driver.identity_socket().await;
+        let ready = socket.next().await.unwrap().unwrap();
+        assert_eq!(
+            serde_json::from_str::<Value>(ready.to_text().unwrap()).unwrap()["ready"],
+            true
+        );
+        others.push(socket);
+    }
+    let mut excess = driver.identity_socket().await;
+    let rejected = excess.next().await.unwrap().unwrap();
+    assert!(
+        matches!(rejected, tokio_tungstenite::tungstenite::Message::Close(Some(frame))
+        if u16::from(frame.code) == 4008)
+    );
+    let signature = identity
+        .sign(
+            request,
+            time::OffsetDateTime::now_utc().unix_timestamp() as u64,
+        )
+        .unwrap();
+    second
+        .send(tokio_tungstenite::tungstenite::Message::Text(
+            json!({
+                "number": number, "signature": signature,
+            })
+            .to_string()
+            .into(),
+        ))
+        .await
+        .unwrap();
+    let response = tokio::time::timeout(std::time::Duration::from_secs(5), &mut posting)
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    driver.post_form("/unlock/logout", &[]).await;
+    drop(others);
     server.shutdown().await;
 }
 
