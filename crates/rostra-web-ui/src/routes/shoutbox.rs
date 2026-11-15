@@ -51,7 +51,7 @@ pub async fn get_shoutbox(
     let client = state.client(session.id()).await?;
     let client_ref = client.client_ref()?;
     let rostra_id = client_ref.rostra_id();
-    let ro_mode = state.ro_mode(session.session_token());
+    let ro_mode = state.ro_mode(&session);
 
     // Get shoutbox posts (newest first from DB)
     let (mut posts, next_cursor) = client_ref
@@ -320,7 +320,7 @@ pub async fn post_shoutbox(
     Form(form): Form<ShoutboxPostInput>,
 ) -> RequestResult<Response> {
     let id_secret = state
-        .id_secret(session.session_token())
+        .signer(session.session_token())
         .ok_or_else(|| ReadOnlyModeSnafu.build())?;
 
     let client = state.client(session.id()).await?;

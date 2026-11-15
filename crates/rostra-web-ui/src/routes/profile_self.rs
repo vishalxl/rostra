@@ -20,7 +20,7 @@ pub async fn post_self_account_edit(
     form: extractor::InputForm,
 ) -> RequestResult<impl IntoResponse> {
     let id_secret = state
-        .id_secret(session.session_token())
+        .signer(session.session_token())
         .ok_or_else(|| ReadOnlyModeSnafu.build())?;
 
     let existing = state

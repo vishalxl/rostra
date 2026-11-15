@@ -1,6 +1,7 @@
 mod add_followee;
 pub(crate) mod api;
 mod avatar;
+mod browser_identity;
 mod content;
 mod cookies;
 mod debug;
@@ -104,6 +105,10 @@ pub async fn cache_control(request: Request, next: Next) -> Response {
     let path = request.uri().path().to_owned();
 
     let mut response = next.run(request).await;
+
+    if path.starts_with("/identity/") {
+        return recovery::sensitive_response(response);
+    }
 
     if path == "/messages"
         || path.starts_with("/messages/")
@@ -325,6 +330,13 @@ pub fn route_handler(state: SharedState) -> Router<Arc<UiState>> {
         .route("/shoutbox/post", post(shoutbox::post_shoutbox))
         .route("/shoutbox/preview", post(shoutbox::post_shoutbox_preview))
         .route("/unlock", get(unlock::get).post(unlock::post_unlock))
+        .route("/identity/challenge", post(browser_identity::challenge))
+        .route("/identity/prove", post(browser_identity::prove))
+        .route(
+            "/identity/session",
+            post(browser_identity::wrapping_session),
+        )
+        .route("/identity/socket", get(browser_identity::socket))
         .route("/unlock/logout", get(unlock::get).post(unlock::logout))
         .route(
             "/replies/{post_thread_id}/{event_id}",

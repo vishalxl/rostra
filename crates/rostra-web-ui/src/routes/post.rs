@@ -342,7 +342,7 @@ pub async fn get_single_post(
                         .and_then(|r| r.content.djot_content.as_deref()),
                 )
                 .maybe_timestamp(timestamp)
-                .ro(state.ro_mode(session.session_token()))
+                .ro(state.ro_mode(&session))
                 .call()
                 .await?,
         )
@@ -453,7 +453,7 @@ pub async fn get_single_post(
             .paginate_social_post_comments_rev(current_event_id, None, 100)
             .await;
 
-        let ro = state.ro_mode(session.session_token());
+        let ro = state.ro_mode(&session);
 
         let body = html! {
             // This post (with parent context if it's a reply)
@@ -542,7 +542,7 @@ pub async fn get_single_post(
                 .event_id(display_event_id)
                 .post_thread_id(display_event_id)
                 .maybe_timestamp(timestamp)
-                .ro(state.ro_mode(session.session_token()))
+                .ro(state.ro_mode(&session))
                 .call()
                 .await?)
         }
@@ -582,7 +582,7 @@ pub async fn delete_post(
     }
 
     let id_secret = state
-        .id_secret(session.session_token())
+        .signer(session.session_token())
         .ok_or_else(|| ReadOnlyModeSnafu.build())?;
 
     // Create and publish a delete event with DELETE_PARENT_AUX_CONTENT_FLAG set
@@ -852,7 +852,7 @@ pub async fn get_heart_reaction_confirmation(
         .unwrap_or_else(|| target.event_id().to_short());
     let cancel_url = post_url(target.rostra_id(), target.event_id().to_short());
     let action = post_heart_reaction_url(target.rostra_id(), target.event_id().to_short());
-    let disabled = state.ro_mode(session.session_token()).to_disabled();
+    let disabled = state.ro_mode(&session).to_disabled();
     if is_ajax {
         return Ok(Maud(reaction_picker(
             &action,
@@ -886,7 +886,7 @@ pub async fn post_heart_reaction(
     Form(input): Form<ReactionInput>,
 ) -> RequestResult<axum::response::Response> {
     let id_secret = state
-        .id_secret(session.session_token())
+        .signer(session.session_token())
         .ok_or_else(|| ReadOnlyModeSnafu.build())?;
     let client_handle = state.client(session.id()).await?;
     let client = client_handle.client_ref()?;
@@ -916,7 +916,7 @@ pub async fn post_heart_reaction(
                 &client,
                 target,
                 post_thread_id,
-                state.ro_mode(session.session_token()),
+                state.ro_mode(&session),
             ).await)
             div id="post-preview-dialog" ."o-previewDialog" {}
         })
@@ -963,7 +963,7 @@ pub async fn get_reaction_delete_confirmation(
         target.event_id().to_short(),
         reaction_event_id,
     );
-    let disabled = state.ro_mode(session.session_token()).to_disabled();
+    let disabled = state.ro_mode(&session).to_disabled();
     if is_ajax {
         return Ok(Maud(ajax_reaction_confirmation(
             ReactionConfirmationAction::Remove,
@@ -1001,7 +1001,7 @@ pub async fn delete_reaction(
     Form(input): Form<ReactionContextInput>,
 ) -> RequestResult<axum::response::Response> {
     let id_secret = state
-        .id_secret(session.session_token())
+        .signer(session.session_token())
         .ok_or_else(|| ReadOnlyModeSnafu.build())?;
     let client_handle = state.client(session.id()).await?;
     let client = client_handle.client_ref()?;
@@ -1035,7 +1035,7 @@ pub async fn delete_reaction(
                 &client,
                 target,
                 post_thread_id,
-                state.ro_mode(session.session_token()),
+                state.ro_mode(&session),
             ).await)
             div id="post-preview-dialog" ."o-previewDialog" {}
         })
@@ -1210,7 +1210,7 @@ pub async fn get_edit_post(
             return Ok(response);
         }
     }
-    if state.ro_mode(session.session_token()).is_ro() {
+    if state.ro_mode(&session).is_ro() {
         return Ok(Maud(render_post_error_id(
             &post_target_id,
             "Editing is disabled in ro-mode",
@@ -1296,7 +1296,7 @@ pub async fn get_edit_post_cancel(
             .reply_count(post_record.reply_count)
             .timestamp(post_record.ts)
             .post_target_id(post_target_id)
-            .ro(state.ro_mode(session.session_token()))
+            .ro(state.ro_mode(&session))
             .call()
             .await?,
     )
@@ -1325,7 +1325,7 @@ pub async fn post_edit_post_preview(
                     )
                     .content(&form.content)
                     .timestamp(rostra_core::Timestamp::now())
-                    .ro(state.ro_mode(session.session_token()))
+                    .ro(state.ro_mode(&session))
                     .call().await?)
                 (re_typeset())
             }
@@ -1368,7 +1368,7 @@ pub async fn post_edit_post(
     }
 
     let id_secret = state
-        .id_secret(session.session_token())
+        .signer(session.session_token())
         .ok_or_else(|| ReadOnlyModeSnafu.build())?;
 
     let Some(post_record) = client.db().get_social_post(event_id).await else {
@@ -1436,7 +1436,7 @@ pub async fn post_edit_post(
             .reply_count(post_record.reply_count)
             .timestamp(rostra_core::Timestamp::now())
             .post_target_id(form.post_target_id.clone())
-            .ro(state.ro_mode(session.session_token()))
+            .ro(state.ro_mode(&session))
             .call()
             .await?)
 

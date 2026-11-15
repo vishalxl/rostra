@@ -1,13 +1,13 @@
 use rostra_client_db::DbError;
 use rostra_client_db::shoutbox_request::{ShoutboxRequest, ShoutboxRequestId};
 use rostra_core::event::{Event, EventKind, VerifiedEvent, VerifiedEventContent};
-use rostra_core::id::RostraIdSecretKey;
 use snafu::ResultExt as _;
 
 use super::Client;
 use crate::acquired_payload::AcquiredPayload;
 use crate::encoded_payload::EncodedPayload;
 use crate::error::{PostResult, StorageSnafu};
+use crate::event_signer::{EventSigner, sign};
 
 impl Client {
     /// Accept one shoutbox event per immutable persisted request.
@@ -18,7 +18,7 @@ impl Client {
     /// shutdown, including retries.
     pub async fn post_shoutbox_idempotent(
         &self,
-        secret: RostraIdSecretKey,
+        secret: impl EventSigner,
         id: ShoutboxRequestId,
         request: &ShoutboxRequest,
     ) -> PostResult<VerifiedEvent> {
@@ -45,8 +45,9 @@ impl Client {
                 .build();
             event.key_aux = id.event_aux_key(self.id);
             self.require_open_for_signing()?;
-            let event = VerifiedEvent::verify_signed(self.id, event.signed_by(secret))
-                .expect("Self-created event verifies");
+            let event =
+                VerifiedEvent::verify_signed(self.id, sign(&secret, event, &encoded.raw).await?)
+                    .expect("Self-created event verifies");
             let mut acquired = AcquiredPayload {
                 content: VerifiedEventContent::verify(event, encoded.raw)
                     .expect("Self-created content verifies"),

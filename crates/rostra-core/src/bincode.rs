@@ -2,11 +2,18 @@ use bincode::config;
 
 use crate::{MsgLen, NullableShortEventId, ShortEventId, TimestampFixed};
 
-pub const STANDARD_LIMIT_16M: usize = 0x1_0000_0000;
+// The historical native limit is 4 GiB despite this constant's name. A wasm32
+// address space cannot represent that value; this does not change encoded
+// bytes.
+pub const STANDARD_LIMIT_16M: usize = if usize::BITS > 32 {
+    0x1_0000_0000_u64 as usize
+} else {
+    usize::MAX
+};
 pub const STD_BINCODE_CONFIG: config::Configuration<
     config::BigEndian,
     config::Varint,
-    config::Limit<4294967296>,
+    config::Limit<STANDARD_LIMIT_16M>,
 > = config::standard()
     .with_limit::<STANDARD_LIMIT_16M>()
     .with_big_endian()

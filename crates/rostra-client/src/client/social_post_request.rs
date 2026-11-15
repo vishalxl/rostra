@@ -1,13 +1,13 @@
 use rostra_client_db::DbError;
 use rostra_client_db::social_post_request::{SocialPostRequest, SocialPostRequestId};
 use rostra_core::event::{Event, EventKind, VerifiedEvent, VerifiedEventContent};
-use rostra_core::id::RostraIdSecretKey;
 use snafu::ResultExt as _;
 
 use super::Client;
 use crate::acquired_payload::AcquiredPayload;
 use crate::encoded_payload::EncodedPayload;
 use crate::error::{PostResult, StorageSnafu};
+use crate::event_signer::{EventSigner, sign};
 
 impl Client {
     /// Publish a text post once per caller request ID in this account database.
@@ -29,7 +29,7 @@ impl Client {
     /// lost/restored/independent DBs.
     pub async fn social_post_idempotent(
         &self,
-        secret: RostraIdSecretKey,
+        secret: impl EventSigner,
         id: SocialPostRequestId,
         request: &SocialPostRequest,
     ) -> PostResult<VerifiedEvent> {
@@ -56,8 +56,9 @@ impl Client {
             .content(&encoded.raw)
             .build();
         self.require_open_for_signing()?;
-        let event = VerifiedEvent::verify_signed(self.id, event.signed_by(secret))
-            .expect("Self-created event verifies");
+        let event =
+            VerifiedEvent::verify_signed(self.id, sign(&secret, event, &encoded.raw).await?)
+                .expect("Self-created event verifies");
         let content = VerifiedEventContent::verify(event, encoded.raw)
             .expect("Self-created content verifies");
         // Field drop order keeps bytes covered through rollback and hook panic.

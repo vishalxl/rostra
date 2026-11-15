@@ -107,7 +107,7 @@ pub async fn publish(
                 }
 
                 let id_secret = state
-                    .id_secret(session.session_token())
+                    .signer(session.session_token())
                     .ok_or_else(|| ReadOnlyModeSnafu.build())?;
 
                 // Create and publish SocialMedia event

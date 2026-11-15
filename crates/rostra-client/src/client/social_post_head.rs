@@ -4,7 +4,6 @@ use rostra_client_db::DbError;
 use rostra_core::event::{
     Event, EventKind, PersonaTag, SocialPost, VerifiedEvent, VerifiedEventContent,
 };
-use rostra_core::id::RostraIdSecretKey;
 use rostra_core::{ExternalEventId, ShortEventId};
 use snafu::ResultExt as _;
 
@@ -12,6 +11,7 @@ use super::Client;
 use crate::acquired_payload::AcquiredPayload;
 use crate::encoded_payload::EncodedPayload;
 use crate::error::{PostResult, StorageSnafu};
+use crate::event_signer::{EventSigner, sign};
 
 impl Client {
     /// Publish using a one-use current graph head, or an empty graph for
@@ -29,7 +29,7 @@ impl Client {
     /// `social_post_idempotent` for original-result reconciliation.
     pub async fn social_post_if_head(
         &self,
-        secret: RostraIdSecretKey,
+        secret: impl EventSigner,
         expected: Option<ShortEventId>,
         body: String,
         reply_to: Option<ExternalEventId>,
@@ -54,8 +54,9 @@ impl Client {
             .content(&encoded.raw)
             .build();
         self.require_open_for_signing()?;
-        let event = VerifiedEvent::verify_signed(self.id, event.signed_by(secret))
-            .expect("Self-created event verifies");
+        let event =
+            VerifiedEvent::verify_signed(self.id, sign(&secret, event, &encoded.raw).await?)
+                .expect("Self-created event verifies");
         let content = VerifiedEventContent::verify(event, encoded.raw)
             .expect("Self-created content verifies");
         let mut acquired = AcquiredPayload {

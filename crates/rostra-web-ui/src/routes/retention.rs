@@ -20,7 +20,7 @@ pub async fn get_retention(
     session: UserSession,
 ) -> RequestResult<Response> {
     state
-        .id_secret(session.session_token())
+        .signer(session.session_token())
         .ok_or_else(|| ReadOnlyModeSnafu.build())?;
     let client = state.client(session.id()).await?;
     let client = client.client_ref()?;

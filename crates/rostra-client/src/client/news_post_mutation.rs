@@ -1,13 +1,14 @@
 use rostra_client_db::DbError;
 use rostra_client_db::news_post_mutation::{NewsPostMutationRequest, NewsPostMutationRequestId};
 use rostra_core::event::{Event, EventKind, VerifiedEvent, VerifiedEventContent};
-use rostra_core::id::{RostraIdSecretKey, ToShort as _};
+use rostra_core::id::ToShort as _;
 use snafu::ResultExt as _;
 
 use super::Client;
 use crate::acquired_payload::AcquiredPayload;
 use crate::encoded_payload::EncodedPayload;
 use crate::error::{PostResult, StorageSnafu};
+use crate::event_signer::{EventSigner, sign};
 
 impl Client {
     /// Correct an owned news body's exact bytes or explicitly delete its
@@ -28,7 +29,7 @@ impl Client {
     /// clients reject new calls, including receipt-only retries.
     pub async fn mutate_news_post_idempotent(
         &self,
-        secret: RostraIdSecretKey,
+        secret: impl EventSigner,
         id: NewsPostMutationRequestId,
         request: &NewsPostMutationRequest,
     ) -> PostResult<VerifiedEvent> {
@@ -76,8 +77,9 @@ impl Client {
             .content(&encoded.raw)
             .build();
         self.require_open_for_signing()?;
-        let event = VerifiedEvent::verify_signed(self.id, event.signed_by(secret))
-            .expect("Self-created event verifies");
+        let event =
+            VerifiedEvent::verify_signed(self.id, sign(&secret, event, &encoded.raw).await?)
+                .expect("Self-created event verifies");
         let content = VerifiedEventContent::verify(event, encoded.raw)
             .expect("Self-created content verifies");
         let mut acquired = AcquiredPayload {

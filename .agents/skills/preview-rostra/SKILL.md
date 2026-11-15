@@ -130,9 +130,9 @@ network-visible activity and permits signed actions.
 Opening or structurally inspecting `/settings/identity` for an existing identity
 requires explicit approval. Never expose the mnemonic or put it in a command
 argument, environment variable, prompt, log, snapshot, screenshot, or retained
-artifact. Every secure non-AJAX `/unlock` render embeds a fresh unused
-server-generated credential, so never snapshot, screenshot, capture page source,
-or inspect its DOM in this workflow.
+artifact. Create Account generates locally in WASM; creation, import, or autofill
+can make `/unlock` credential-bearing. Never snapshot, screenshot, capture page
+source, or inspect its DOM in this workflow.
 
 Agent-browser has no transient password-stdin fill action. For an explicitly
 approved authenticated task, create a uniquely named, task-scoped encrypted

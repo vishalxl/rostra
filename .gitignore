@@ -1,4 +1,5 @@
 /target
+/crates/rostra-web-ui/assets/browser-identity.wasm
 /.direnv
 /result
 /dev

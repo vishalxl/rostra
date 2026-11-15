@@ -15,6 +15,11 @@ _mutants-db *ARGS:
 check-client-release:
     ./misc/check-rostra-client-release
 
+# build the import-free browser signer for local asset serving
+build-browser-identity:
+    cargo build --release --package rostra-browser-identity --target wasm32-unknown-unknown
+    cp target/wasm32-unknown-unknown/release/rostra_browser_identity.wasm crates/rostra-web-ui/assets/browser-identity.wasm
+
 # run and restart on changes, then open the site in the default browser
 dev PORT="2345":
     just _dev "{{PORT}}" 1
@@ -34,6 +39,7 @@ _dev PORT OPEN_BROWSER:
 
     export ROSTRA_DATA_DIR
     ROSTRA_DATA_DIR=dev/{{PORT}}
+    just build-browser-identity
 
     umask 077
     mkdir -p "$ROSTRA_DATA_DIR"

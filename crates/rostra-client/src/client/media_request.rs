@@ -2,7 +2,6 @@ use rostra_client_db::DbError;
 use rostra_client_db::media_request::{MediaRequest, MediaRequestId};
 use rostra_core::event::content_kind::SocialMedia;
 use rostra_core::event::{Event, EventAuxKey, EventKind, VerifiedEvent, VerifiedEventContent};
-use rostra_core::id::RostraIdSecretKey;
 use rostra_core::static_media::validate_normalized_static_media;
 use snafu::ResultExt as _;
 
@@ -10,6 +9,7 @@ use super::Client;
 use crate::acquired_payload::AcquiredPayload;
 use crate::encoded_payload::EncodedPayload;
 use crate::error::{PostResult, StaticMediaSnafu, StorageSnafu};
+use crate::event_signer::{EventSigner, sign};
 
 impl Client {
     /// Publish exact persisted normalized bytes once per random local request
@@ -29,7 +29,7 @@ impl Client {
     /// input lengths.
     pub async fn publish_media_idempotent(
         &self,
-        secret: RostraIdSecretKey,
+        secret: impl EventSigner,
         id: MediaRequestId,
         request: &MediaRequest,
     ) -> PostResult<VerifiedEvent> {
@@ -69,8 +69,9 @@ impl Client {
             // collapsing into a single envelope when head/timestamp coincide.
             event.key_aux = EventAuxKey::from_bytes(rand::random());
             self.require_open_for_signing()?;
-            let event = VerifiedEvent::verify_signed(self.id, event.signed_by(secret))
-                .expect("self-created event verifies");
+            let event =
+                VerifiedEvent::verify_signed(self.id, sign(&secret, event, &encoded.raw).await?)
+                    .expect("self-created event verifies");
             let mut acquired = AcquiredPayload {
                 content: VerifiedEventContent::verify(event, encoded.raw)
                     .expect("self-created content verifies"),

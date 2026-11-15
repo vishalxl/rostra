@@ -22,6 +22,12 @@ fn main() {
     std::fs::create_dir_all(&assets_out_dir).expect("Create out assets dir");
 
     copy_files(&PathBuf::from("assets"), &assets_out_dir);
+    println!("cargo:rerun-if-env-changed=ROSTRA_BROWSER_IDENTITY_WASM");
+    if let Some(wasm) = env::var_os("ROSTRA_BROWSER_IDENTITY_WASM") {
+        println!("cargo:rerun-if-changed={}", Path::new(&wasm).display());
+        std::fs::copy(wasm, assets_out_dir.join("browser-identity.wasm"))
+            .expect("Copy browser identity WASM");
+    }
 }
 
 fn copy_files(src_dir: &Path, dst_dir: &Path) {

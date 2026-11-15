@@ -22,6 +22,12 @@ enhancements. The required private-message composer conveniences must not be
 withheld merely because an earlier implementation omitted scripts or browser
 persistence.
 
+The owner's browser-held identity requirement explicitly permits first-party
+JavaScript/WASM custody, proof authentication, and session wrapping as described
+by [SPEC-browser-identity](SPEC-browser-identity.md). This does not replace
+server-rendered application navigation. Read-only and explicitly server-trusted
+login retain ordinary HTTP behavior without JavaScript.
+
 Authorization, CSRF protection, validation, and access to private data remain
 server-enforced. User-controlled content remains non-executable data. Private
 responses retain protections against unintended disclosure, unsafe embedding,

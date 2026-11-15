@@ -31,12 +31,33 @@ pub(crate) fn settings_phrase(secret: RostraIdSecretKey) -> Markup {
     }
 }
 
+/// Local-only recovery field, populated by the authenticated WASM runtime.
+pub(crate) fn browser_settings_phrase() -> Markup {
+    html! {
+        div ."m-recoveryPhrase__settingsControl" {
+            label ."m-recoveryPhrase__label" for="recovery-phrase" { "24-word recovery phrase" }
+            div ."m-recoveryPhrase__settingsControlRow" {
+                input id="recovery-phrase" ."m-recoveryPhrase__phrase"
+                    data-browser-recovery type="password" value="" readonly
+                    spellcheck="false" autocapitalize="none" autocorrect="off" autocomplete="off" {}
+                (copy_button())
+            }
+            p ."m-recoveryPhrase__status" role="status" aria-live="polite" {}
+            noscript { p { "Browser recovery requires JavaScript and WebAssembly." } }
+        }
+    }
+}
+
 /// Add response controls required whenever recovery credentials may be present.
 pub(crate) fn sensitive_response(body: impl IntoResponse) -> Response {
     let mut response = body.into_response();
     response.headers_mut().insert(
         header::CACHE_CONTROL,
         HeaderValue::from_static("no-store, private"),
+    );
+    response.headers_mut().insert(
+        header::REFERRER_POLICY,
+        HeaderValue::from_static("no-referrer"),
     );
     response
         .headers_mut()

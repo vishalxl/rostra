@@ -335,6 +335,39 @@ record. GET and HEAD requests that use a legacy form return a 308 canonical URL
 without discarding the query string. Mutation POST routes resolve either form
 in place; they must not rely on a redirect to preserve the request body.
 
+## Browser-held identity custody
+
+Browser write login defaults to local Rust/WASM identity custody. The server
+receives an origin- and session-bound proof, then stores an independent random
+wrapping key and public generation in persistent session metadata. The browser
+stores only authenticated encrypted identity entropy. It retrieves wrapping
+material through a same-origin, no-store endpoint using the separate HttpOnly
+session cookie. Ciphertext and root are never part of the normal browser-mode
+HTTP protocol; do not log wrapping responses or add them to caches or traces.
+
+Wrapping and unwrapping run in WASM. Version, account, and generation are
+authenticated, and every encryption uses a fresh browser-CSPRNG nonce. Normal
+restoration returns an identity handle rather than plaintext entropy. Explicit
+create/import/recovery UI may hold the phrase locally. Storage, module, or
+authentication failures never fall back to uploading the root. Only the
+explicit server-trust option permits ordinary secret submission; it is
+unchecked by default.
+
+Exact-session connections provide bounded asynchronous public signing. The
+browser checks typed public proposals, and the server verifies signatures over
+the exact candidate before its existing admission and durable-receipt path.
+These checks are not an independent audit of user intent. Browser authority does
+not enable private messages or inherit another session's server-held root.
+
+Logout revokes connections and prevents future wrapping-key retrieval; browser
+cleanup across tabs is best-effort. Expiry has the same retrieval boundary.
+Neither process wipes, browser storage deletion, nor session deletion promises
+forensic erasure or revocation of copied keys. A browser profile with a live
+session cookie can fetch the key and decrypt its ciphertext. The origin's code
+delivery, browser, extensions, and host remain trusted: a compromised server can
+serve code that steals the root. See
+[`SPEC-browser-identity`](crates/rostra-web-ui/specs/SPEC-browser-identity.md).
+
 ## Private-message HTTP access
 
 The functionality/security balance for these routes is governed by
@@ -524,16 +557,12 @@ profiles by default. Create approved artifacts with owner-only permissions under
 a task-unique directory, inspect only what is needed, and remove artifacts on
 success and handled failure.
 
-Every secure non-AJAX `/unlock` render embeds a freshly generated, unused
-credential so Create Account can fill the login fields without a request. This
-makes merely opening that page credential-bearing: browser processes, same-origin
-scripts, proxies, extensions, snapshots, screenshots, page source, and DOM
-inspection can receive the mnemonic. Sensitive response headers reduce caching
-and framing risks but do not prevent that exposure. Use `/unlock` only on the
-trusted local single-user host, do not inspect or capture it, and authenticate
-immediately when it is unavoidable. This accepted risk is inherent in the chosen
-in-place interaction; revisit it if `/unlock` gains third-party scripts, if the
-browser isolation model changes, or if another account-creation flow is added.
+`/unlock` no longer embeds a server-generated credential. Create Account
+generates locally in WASM, and import or password-manager autofill can also make
+the page credential-bearing. Browser processes, same-origin scripts, extensions,
+snapshots, screenshots, and DOM inspection can then receive the mnemonic.
+Sensitive headers reduce caching and framing risks but do not prevent that
+exposure.
 
 For disposable test identities, account creation, import, recovery, signing, and
 routine test mutations are permitted and encouraged without asking. Existing

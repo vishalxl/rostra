@@ -345,6 +345,7 @@ async fn private_pages_require_this_sessions_secret_and_protect_all_responses() 
             "/assets/libs/alpinejs-morph@3.14.3.js",
             "/assets/libs/alpine-ajax@0.12.6.js",
             "/assets/app.js",
+            "/assets/browser-identity.js",
             "/assets/libs/alpinejs@3.14.3.js",
             "/assets/libs/prismjs/prism-core.min.js",
             "/assets/libs/prismjs/prism-c.min.js",

@@ -11,20 +11,55 @@ use crate::{SessionToken, UiState};
 
 /// Data stored in the persistent session store (redb).
 ///
-/// This contains only non-secret session metadata. Identity secrets stay
-/// in-memory only (in `UiState::secrets`) to avoid persisting them to disk
-/// where they could leak.
+/// Identity roots are never persisted here. Browser sessions retain an
+/// independent wrapping key; its ciphertext stays exclusively in the browser.
 ///
 /// The session token is NOT stored here - it's derived from the tower-sessions
 /// session ID when the session is extracted.
 #[derive(Clone, Deserialize, Serialize)]
 pub struct UserSessionData {
     id: RostraId,
+    /// Browser write login is proven independently of server-held secrets.
+    #[serde(default)]
+    browser: Option<BrowserSession>,
+}
+
+/// Proof-authenticated custody metadata, independent of the HttpOnly cookie.
+#[derive(Clone, Deserialize, Serialize)]
+pub(crate) struct BrowserSession {
+    /// Random wrapping key; never an identity or transport secret.
+    pub key: [u8; 32],
+    /// Public, random identifier for this wrapping lifetime.
+    pub generation: String,
 }
 
 impl UserSessionData {
     pub fn new(rostra_id: RostraId) -> Self {
-        Self { id: rostra_id }
+        Self {
+            id: rostra_id,
+            browser: None,
+        }
+    }
+
+    /// Mark a challenge-authenticated browser account.
+    pub(crate) fn browser(rostra_id: RostraId) -> Self {
+        Self {
+            id: rostra_id,
+            browser: Some(BrowserSession {
+                key: rand::random(),
+                generation: data_encoding::HEXLOWER.encode(&rand::random::<[u8; 32]>()),
+            }),
+        }
+    }
+
+    /// Check persistent browser authentication metadata on socket reconnect.
+    pub(crate) fn browser_id(&self) -> Option<RostraId> {
+        self.browser.as_ref().map(|_| self.id)
+    }
+
+    /// Return wrapping material only after checking the request's own session.
+    pub(crate) fn browser_session(&self) -> Option<(RostraId, &BrowserSession)> {
+        self.browser.as_ref().map(|browser| (self.id, browser))
     }
 }
 
@@ -36,12 +71,17 @@ impl UserSessionData {
 #[derive(Clone)]
 pub struct UserSession {
     id: RostraId,
+    /// Rendering mode only; writes still require a live exact-session signer.
+    browser: bool,
     /// The session token, derived from the tower-sessions session ID.
     /// Used to key the in-memory secret storage.
     session_token: SessionToken,
 }
 
 impl UserSession {
+    pub(crate) fn browser(&self) -> bool {
+        self.browser
+    }
     pub(crate) fn id(&self) -> RostraId {
         self.id
     }
@@ -101,10 +141,19 @@ impl FromRequestParts<Arc<UiState>> for UserSession {
                 // Session exists - check if client is loaded in memory.
                 // If not, redirect to unlock page with the original path.
                 if !state.is_client_loaded(data.id).await {
-                    return Err(LoginRequiredSnafu {
-                        redirect: request_path,
+                    if data.browser.is_some() {
+                        state.load_client(data.id).await.map_err(|_| {
+                            InternalServerSnafu {
+                                msg: "Failed to restore browser account",
+                            }
+                            .build()
+                        })?;
+                    } else {
+                        return Err(LoginRequiredSnafu {
+                            redirect: request_path,
+                        }
+                        .build());
                     }
-                    .build());
                 }
 
                 // Get the session token from tower-sessions ID.
@@ -119,6 +168,7 @@ impl FromRequestParts<Arc<UiState>> for UserSession {
 
                 Ok(UserSession {
                     id: data.id,
+                    browser: data.browser.is_some(),
                     session_token,
                 })
             }
@@ -158,6 +208,7 @@ impl FromRequestParts<Arc<UiState>> for UserSession {
 
                     Ok(UserSession {
                         id: default_id,
+                        browser: false,
                         session_token,
                     })
                 } else {
@@ -207,6 +258,7 @@ impl FromRequestParts<Arc<UiState>> for OptionalUserSession {
                 match session_token {
                     Some(token) => Ok(OptionalUserSession(Some(UserSession {
                         id: data.id,
+                        browser: data.browser.is_some(),
                         session_token: token,
                     }))),
                     None => Ok(OptionalUserSession(None)),

@@ -108,6 +108,7 @@ impl UiState {
                 script defer src="/assets/libs/alpinejs-morph@3.14.3.js" {}
                 script defer src="/assets/libs/alpine-ajax@0.12.6.js" {}
                 script defer src="/assets/app.js" {}
+                script defer src="/assets/browser-identity.js" {}
                 script defer src="/assets/libs/alpinejs@3.14.3.js" {}
                 @if resources.includes_rich_content() {
                 // Load Prism.js for code highlighting

@@ -64,7 +64,7 @@ pub async fn post_settings_profile(
     form: extractor::InputForm,
 ) -> RequestResult<impl IntoResponse> {
     let id_secret = state
-        .id_secret(session.session_token())
+        .signer(session.session_token())
         .ok_or_else(|| ReadOnlyModeSnafu.build())?;
 
     let existing = state
@@ -525,6 +525,8 @@ impl UiState {
                 }
                 @if let Some(secret) = secret {
                     (recovery::settings_phrase(secret))
+                } @else if session.browser() && !insecure_transport {
+                    (recovery::browser_settings_phrase())
                 } @else {
                     @if !insecure_transport {
                         p ."o-settingsContent__note" {
@@ -541,7 +543,7 @@ impl UiState {
         let client_ref = client.client_ref()?;
         let self_id = client_ref.rostra_id();
         let self_profile = self.get_social_profile(self_id, &client_ref).await;
-        let ro = self.ro_mode(session.session_token());
+        let ro = self.ro_mode(session);
         let ajax_attrs = fragment::AjaxLoadingAttrs::for_class("m-profileSettings__saveButton");
 
         let rendered_bio = self.render_bio(client_ref, &self_profile.bio).await;
@@ -741,7 +743,7 @@ impl UiState {
                             "m-followeeList__followButton",
                             "Follow...",
                         )
-                        .disabled(self.ro_mode(session.session_token()).to_disabled())
+                        .disabled(self.ro_mode(session).to_disabled())
                         .hidden_inputs(html! { input type="hidden" name="following" value="false" {} })
                         .form_class("m-followeeList__actions")
                         .call())
@@ -765,7 +767,7 @@ impl UiState {
                                 "m-followeeList__followButton",
                                 "Following...",
                             )
-                            .disabled(self.ro_mode(session.session_token()).to_disabled())
+                            .disabled(self.ro_mode(session).to_disabled())
                             .hidden_inputs(html! { input type="hidden" name="following" value="true" {} })
                             .form_class("m-followeeList__actions")
                             .call())
@@ -853,7 +855,7 @@ impl UiState {
         // Sort by display name
         follower_items.sort_by_cached_key(|a| a.1.to_lowercase());
 
-        let ro = self.ro_mode(session.session_token());
+        let ro = self.ro_mode(session);
 
         Ok(html! {
             div id="follower-list" ."m-followeeList" {

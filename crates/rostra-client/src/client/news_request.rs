@@ -7,7 +7,6 @@ use rostra_core::Timestamp;
 use rostra_core::event::{
     Event, EventContentKind as _, EventKind, VerifiedEvent, VerifiedEventContent,
 };
-use rostra_core::id::RostraIdSecretKey;
 use snafu::ResultExt as _;
 use tokio::time::{Instant, timeout_at};
 
@@ -16,6 +15,7 @@ use super::follow_ordering::{FollowClock, WallClock};
 use crate::acquired_payload::AcquiredPayload;
 use crate::encoded_payload::EncodedPayload;
 use crate::error::{PostError, PostResult, StorageSnafu};
+use crate::event_signer::{EventSigner, sign};
 
 impl Client {
     /// Publish one fixed-news/no-reply event per immutable persisted request.
@@ -24,7 +24,7 @@ impl Client {
     /// Success means local acceptance, not remote delivery.
     pub async fn social_news_post_idempotent(
         &self,
-        secret: RostraIdSecretKey,
+        secret: impl EventSigner,
         id: NewsPostRequestId,
         request: &NewsPostRequest,
     ) -> PostResult<VerifiedEvent> {
@@ -51,8 +51,9 @@ impl Client {
                 .build();
             event.key_aux = id.event_aux_key(self.id);
             self.require_open_for_signing()?;
-            let event = VerifiedEvent::verify_signed(self.id, event.signed_by(secret))
-                .expect("Self-created event verifies");
+            let event =
+                VerifiedEvent::verify_signed(self.id, sign(&secret, event, &encoded.raw).await?)
+                    .expect("Self-created event verifies");
             let mut acquired = AcquiredPayload {
                 content: VerifiedEventContent::verify(event, encoded.raw)
                     .expect("Self-created content verifies"),
@@ -90,7 +91,7 @@ impl Client {
     /// accepted state.
     pub async fn set_social_vote_idempotent(
         &self,
-        secret: RostraIdSecretKey,
+        secret: impl EventSigner,
         id: VoteRequestId,
         request: &VoteRequest,
     ) -> PostResult<VerifiedEvent> {
@@ -100,7 +101,7 @@ impl Client {
 
     pub(super) async fn set_social_vote_idempotent_clock(
         &self,
-        secret: RostraIdSecretKey,
+        secret: impl EventSigner,
         id: VoteRequestId,
         request: &VoteRequest,
         clock: &impl FollowClock,
@@ -124,7 +125,7 @@ impl Client {
 
     async fn vote_request_loop(
         &self,
-        secret: RostraIdSecretKey,
+        secret: impl EventSigner,
         id: VoteRequestId,
         request: &VoteRequest,
         clock: &impl FollowClock,
@@ -174,8 +175,9 @@ impl Client {
                 .build();
             event.timestamp = now.into();
             self.require_open_for_signing()?;
-            let event = VerifiedEvent::verify_signed(self.id, event.signed_by(secret))
-                .expect("Self-created event verifies");
+            let event =
+                VerifiedEvent::verify_signed(self.id, sign(&secret, event, &encoded.raw).await?)
+                    .expect("Self-created event verifies");
             let mut acquired = AcquiredPayload {
                 content: VerifiedEventContent::verify(event, encoded.raw)
                     .expect("Self-created content verifies"),

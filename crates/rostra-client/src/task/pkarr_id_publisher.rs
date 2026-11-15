@@ -2,82 +2,47 @@ use std::future::Future;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use pkarr::dns::rdata::TXT;
-use pkarr::{Keypair, SignedPacket};
+use pkarr::SignedPacket;
 use rand::Rng as _;
 use rostra_client_db::CurrentState;
 use rostra_core::ShortEventId;
-use rostra_core::id::{RostraId, RostraIdSecretKey, ToShort as _};
+use rostra_core::browser_signing::Discovery;
+use rostra_core::id::{RostraId, ToShort as _};
 use rostra_util_error::BoxedErrorResult;
 use rostra_util_fmt::AsFmtOption as _;
 use snafu::ResultExt as _;
 use tracing::{debug, info, instrument, trace, warn};
 
 use crate::client::Client;
-use crate::error::{DnsSnafu, IdPublishResult, PkarrPublishSnafu, PkarrSignedPacketSnafu};
+use crate::error::{IdPublishError, IdPublishResult, PkarrPublishSnafu};
+use crate::event_signer::EventSigner;
 use crate::id::{CompactTicket, IdPublishedData};
 use crate::pkarr_client::PkarrClient;
-use crate::{RRECORD_HEAD_KEY, RRECORD_P2P_KEY};
 const LOG_TARGET: &str = "rostra::id-publish";
 
 pub fn publishing_interval() -> Duration {
     Duration::from_secs(360)
 }
 
-pub struct PkarrIdPublisher {
+pub struct PkarrIdPublisher<S> {
     client: crate::client::ClientHandle,
     pkarr_client: Arc<PkarrClient>,
-    keypair: pkarr::Keypair,
+    signer: S,
     self_head: CurrentState<Option<ShortEventId>>,
 }
 
-impl PkarrIdPublisher {
+impl<S: EventSigner> PkarrIdPublisher<S> {
     fn self_id(&self) -> RostraId {
-        RostraId::from(self.keypair.public_key())
+        self.signer.id()
     }
 }
 
-impl IdPublishedData {
-    fn to_signed_packet<'s, 'n, 'txt>(
-        &'s self,
-        keypair: &Keypair,
-        ttl_secs: u32,
-    ) -> IdPublishResult<SignedPacket>
-    where
-        'n: 'txt,
-    {
-        let mut packet = pkarr::SignedPacket::builder();
-
-        let ticket = self.ticket.as_ref().map(|ticket| ticket.to_string());
-        let head = self.head.as_ref().map(|head| head.to_string());
-        if let Some(ticket) = ticket.as_deref() {
-            trace!(target: LOG_TARGET, key=%RRECORD_P2P_KEY, val=%ticket, val_len=ticket.len(), "Publishing rrecord");
-            packet = packet.txt(
-                pkarr::dns::Name::new_unchecked(RRECORD_P2P_KEY),
-                ticket.try_into().context(DnsSnafu)?,
-                ttl_secs,
-            );
-        }
-        if let Some(head) = head.as_deref() {
-            trace!(target: LOG_TARGET, key=%RRECORD_HEAD_KEY, val=%head, val_len=head.len(), "Publishing rrecord");
-            let mut txt = TXT::new();
-            txt.add_string(head).context(DnsSnafu)?;
-            packet = packet.txt(
-                pkarr::dns::Name::new_unchecked(RRECORD_HEAD_KEY),
-                head.try_into().context(DnsSnafu)?,
-                ttl_secs,
-            );
-        }
-        packet.build(keypair).context(PkarrSignedPacketSnafu)
-    }
-}
-
-impl PkarrIdPublisher {
-    pub fn new(client: &Client, id_secret: RostraIdSecretKey) -> Self {
+impl<S: EventSigner> PkarrIdPublisher<S> {
+    pub fn new(client: &Client, id_secret: S) -> Self {
         debug!(target: LOG_TARGET, pkarr_id = %id_secret.id().to_unprefixed_z32_string(), "Starting ID publishing task" );
         Self {
             client: client.handle(),
-            keypair: id_secret.into(),
+            signer: id_secret,
             pkarr_client: client.pkarr_client(),
             self_head: client.self_head_subscribe(),
         }
@@ -128,23 +93,14 @@ impl PkarrIdPublisher {
             let id_data = IdPublishedData { ticket, head };
             attempt = attempt.saturating_add(1);
 
-            if let Err(err) = publish_attempt(
-                attempt,
-                head,
-                self.publish(
-                    id_data,
-                    u32::try_from(interval.period().as_secs() * 3 + 1).unwrap_or(u32::MAX),
-                ),
-            )
-            .await
-            {
+            if let Err(err) = publish_attempt(attempt, head, self.publish(id_data)).await {
                 warn!(target: LOG_TARGET, %err, "Failed to publish to pkarr");
             }
         }
     }
 
     /// Publish current state
-    async fn publish(&self, data: IdPublishedData, ttl_secs: u32) -> IdPublishResult<()> {
+    async fn publish(&self, data: IdPublishedData) -> IdPublishResult<()> {
         trace!(
             target: LOG_TARGET,
             id = %self.self_id().to_short(),
@@ -154,7 +110,39 @@ impl PkarrIdPublisher {
         );
         let instant = Instant::now();
 
-        let packet = data.to_signed_packet(&self.keypair, ttl_secs)?;
+        let Some(ticket) = &data.ticket else {
+            return Ok(());
+        };
+        let discovery = Discovery {
+            id: self.self_id(),
+            endpoint: ticket.to_iroh_node_id(),
+            head: data.head,
+            timestamp: u64::try_from(
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_micros(),
+            )
+            .unwrap_or(u64::MAX),
+        };
+        let signature = self
+            .signer
+            .sign_discovery(discovery.clone())
+            .await
+            .map_err(|source| IdPublishError::DiscoverySigning { source })?;
+        let mut payload = signature.as_slice().to_vec();
+        payload.extend(discovery.timestamp.to_be_bytes());
+        payload.extend(
+            discovery
+                .packet()
+                .map_err(|_| IdPublishError::InvalidDiscovery)?,
+        );
+        let public_key = self
+            .self_id()
+            .try_into()
+            .map_err(|_| IdPublishError::InvalidDiscovery)?;
+        let packet = SignedPacket::from_relay_payload(&public_key, &payload.into())
+            .map_err(|_| IdPublishError::InvalidDiscovery)?;
 
         self.pkarr_client
             .publish(&packet)

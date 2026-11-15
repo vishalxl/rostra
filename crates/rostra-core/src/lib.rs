@@ -7,6 +7,8 @@ pub mod avatar;
 pub mod avatar_display;
 #[cfg(feature = "bincode")]
 pub mod bincode;
+#[cfg(feature = "browser-signing")]
+pub mod browser_signing;
 pub mod event;
 pub mod media;
 pub mod post;

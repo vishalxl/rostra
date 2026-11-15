@@ -34,7 +34,7 @@ impl FromRequestParts<SharedState> for MessageSession {
         let denied = || {
             error_page(
                 StatusCode::FORBIDDEN,
-                "Unlock this session with your recovery phrase to use private messages.",
+                "Private messages require server-trusted sign-in. Browser-only signing does not enable private messages.",
             )
         };
         let user = UserSession::from_request_parts(parts, state)

@@ -4,13 +4,13 @@ use rostra_client_db::public_attachment_request::{
     PublicAttachmentRequest, PublicAttachmentRequestId,
 };
 use rostra_core::event::{Event, EventKind, VerifiedEvent, VerifiedEventContent};
-use rostra_core::id::RostraIdSecretKey;
 use snafu::ResultExt as _;
 
 use super::Client;
 use crate::acquired_payload::AcquiredPayload;
 use crate::encoded_payload::EncodedPayload;
 use crate::error::{PostResult, StorageSnafu};
+use crate::event_signer::{EventSigner, sign};
 
 impl Client {
     /// Publish immutable original public bytes once per persisted random
@@ -35,7 +35,7 @@ impl Client {
     /// keep whole-buffer work off the UI executor.
     pub async fn publish_public_attachment_idempotent(
         &self,
-        secret: RostraIdSecretKey,
+        secret: impl EventSigner,
         id: PublicAttachmentRequestId,
         request: &PublicAttachmentRequest,
     ) -> PostResult<VerifiedEvent> {
@@ -63,8 +63,9 @@ impl Client {
                 .build();
             event.key_aux = id.event_aux_key(self.id);
             self.require_open_for_signing()?;
-            let event = VerifiedEvent::verify_signed(self.id, event.signed_by(secret))
-                .expect("self-created event verifies");
+            let event =
+                VerifiedEvent::verify_signed(self.id, sign(&secret, event, &encoded.raw).await?)
+                    .expect("self-created event verifies");
             let mut acquired = AcquiredPayload {
                 content: VerifiedEventContent::verify(event, encoded.raw)
                     .expect("self-created content verifies"),

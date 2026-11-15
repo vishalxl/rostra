@@ -63,6 +63,14 @@ pub(crate) type IdResolveResult<T> = std::result::Result<T, IdResolveError>;
 #[derive(Debug, Snafu)]
 #[snafu(visibility(pub(crate)))]
 pub enum IdPublishError {
+    /// A browser signer can be absent; discovery is best effort.
+    #[snafu(display("Discovery signer unavailable: {source}"))]
+    DiscoverySigning {
+        source: PostError,
+    },
+    /// Discovery signatures and packet construction are checked before publish.
+    #[snafu(display("Invalid discovery packet"))]
+    InvalidDiscovery,
     PkarrSignedPacket {
         source: pkarr::errors::SignedPacketBuildError,
     },
@@ -113,6 +121,12 @@ pub type IdSecretReadResult<T> = std::result::Result<T, IdSecretReadError>;
 #[derive(Debug, Snafu)]
 #[snafu(visibility(pub(crate)))]
 pub enum PostError {
+    /// The account signer is disconnected, timed out, or declined the request.
+    #[snafu(display("Identity signer unavailable; reconnect and retry"))]
+    SigningUnavailable,
+    /// A signer supplied an invalid signature or a different account.
+    #[snafu(display("Identity signer rejected the event"))]
+    SigningRejected,
     /// Canonical input was rejected before any candidate signature.
     #[cfg(feature = "native-media")]
     #[snafu(display("Normalized media rejected: {source}"))]

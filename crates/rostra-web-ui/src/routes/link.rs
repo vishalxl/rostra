@@ -339,7 +339,7 @@ pub(super) async fn post_link_dialog(
     Form(mut form): Form<LinkInput>,
 ) -> RequestResult<impl IntoResponse> {
     state
-        .id_secret(session.session_token())
+        .signer(session.session_token())
         .ok_or_else(|| ReadOnlyModeSnafu.build())?;
     if form.content.len() > 1024 * 1024 || form.title.len() > 4096 || form.url.len() > 4096 {
         return Err(RequestError::User {

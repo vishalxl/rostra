@@ -172,6 +172,51 @@ pub struct UiDriver {
 }
 
 impl UiDriver {
+    /// Browser protocol requests carry an explicit same-origin header.
+    pub async fn identity_post(
+        &self,
+        path: &str,
+        body: &serde_json::Value,
+        foreign: bool,
+    ) -> reqwest::Response {
+        self.client
+            .post(self.url(path))
+            .header(
+                "Origin",
+                if foreign {
+                    "https://other.example"
+                } else {
+                    &self.base_url
+                },
+            )
+            .json(body)
+            .send()
+            .await
+            .unwrap()
+    }
+
+    /// Connect a tab using this driver's exact shared cookie session.
+    pub async fn identity_socket(&self) -> tokio_tungstenite::WebSocketStream<reqwest::Upgraded> {
+        let response = self
+            .client
+            .get(self.url("/identity/socket"))
+            .header("Origin", &self.base_url)
+            .header("Connection", "Upgrade")
+            .header("Upgrade", "websocket")
+            .header("Sec-WebSocket-Version", "13")
+            .header("Sec-WebSocket-Key", "dGhlIHNhbXBsZSBub25jZQ==")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), reqwest::StatusCode::SWITCHING_PROTOCOLS);
+        tokio_tungstenite::WebSocketStream::from_raw_socket(
+            response.upgrade().await.unwrap(),
+            tokio_tungstenite::tungstenite::protocol::Role::Client,
+            None,
+        )
+        .await
+    }
+
     /// Upgrade the current cookie-authenticated session to the UI update
     /// stream.
     pub async fn updates_websocket(&self) -> tokio_tungstenite::WebSocketStream<reqwest::Upgraded> {
@@ -222,6 +267,7 @@ impl UiDriver {
             .form(&[
                 ("username", id.to_string()),
                 ("password", secret.to_string()),
+                ("trust_server", "true".to_owned()),
             ])
             .send()
             .await
@@ -250,7 +296,11 @@ impl UiDriver {
         let resp = self
             .client
             .post(self.url("/unlock"))
-            .form(&[("username", id), ("password", secret)])
+            .form(&[
+                ("username", id),
+                ("password", secret),
+                ("trust_server", "true"),
+            ])
             .send()
             .await
             .expect("Login request failed");

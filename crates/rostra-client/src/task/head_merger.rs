@@ -3,21 +3,22 @@ use std::time::Duration;
 use rand::Rng as _;
 use rostra_client_db::{CurrentState, DbResult};
 use rostra_core::event::{EventContentRaw, EventKind, VerifiedEvent};
-use rostra_core::id::{RostraId, RostraIdSecretKey};
+use rostra_core::id::RostraId;
 use rostra_core::{Event, ShortEventId};
 use tracing::{debug, error, instrument, trace};
 
 use crate::client::Client;
+use crate::event_signer::{EventSigner, sign};
 use crate::task::head_selection::sorted_heads;
 
 const LOG_TARGET: &str = "rostra::head_merger";
 const MAX_MERGE_DELAY: Duration = Duration::from_secs(60);
 
-pub struct HeadMerger {
+pub struct HeadMerger<S> {
     client: crate::client::ClientHandle,
     id: RostraId,
     self_head: CurrentState<Option<ShortEventId>>,
-    id_secret: RostraIdSecretKey,
+    id_secret: S,
     max_merge_delay: Duration,
 }
 
@@ -27,8 +28,8 @@ enum MergeOutcome {
     Merged,
 }
 
-impl HeadMerger {
-    pub fn new(client: &Client, id_secret: RostraIdSecretKey) -> Self {
+impl<S: EventSigner> HeadMerger<S> {
+    pub fn new(client: &Client, id_secret: S) -> Self {
         debug!(target: LOG_TARGET, "Starting followee head merging task" );
         Self {
             client: client.handle(),
@@ -58,9 +59,10 @@ impl HeadMerger {
                 Ok(MergeOutcome::NoFork) => {}
             }
 
-            if self_head.changed().await.is_err() {
-                break;
-            }
+            tokio::select! {
+                result = self_head.changed() => if result.is_err() { break; },
+                _ = tokio::time::sleep(Duration::from_secs(60)) => {}
+            };
             trace!(target: LOG_TARGET, "Woke up");
         }
     }
@@ -93,14 +95,18 @@ impl HeadMerger {
         };
 
         let empty_content = EventContentRaw::new(vec![]);
-        let signed_event = Event::builder_raw_content()
+        let event = Event::builder_raw_content()
             .author(self.id)
             .kind(EventKind::NULL)
             .parent_prev(*head1)
             .parent_aux(*head2)
             .content(&empty_content)
-            .build()
-            .signed_by(self.id_secret);
+            .build();
+        let Ok(signed_event) = sign(&self.id_secret, event, &empty_content).await else {
+            // A disconnected browser is not a storage failure or an excuse to
+            // inherit another session's signing authority.
+            return Ok(MergeOutcome::NoFork);
+        };
 
         let verified_event = VerifiedEvent::verify_signed(self.id, signed_event)
             .expect("Can't fail to verify self-created event");

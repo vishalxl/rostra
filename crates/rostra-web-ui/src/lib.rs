@@ -1,3 +1,4 @@
+mod browser_signer;
 mod error;
 pub mod html_utils;
 mod layout;
@@ -128,6 +129,8 @@ pub enum UiStateClientError {
 pub type UiStateClientResult<T> = result::Result<T, UiStateClientError>;
 
 pub struct UiState {
+    /// Session-scoped browser connections; no identity secret is stored here.
+    browser_signers: browser_signer::BrowserSigners,
     clients: MultiClient,
     default_profile: Option<RostraId>,
     welcome_redirect: Option<String>,
@@ -179,9 +182,24 @@ impl UiState {
         self.secrets.get(session_token)
     }
 
+    /// Select public signing authority without borrowing another session's
+    /// root.
+    pub(crate) fn signer(&self, token: SessionToken) -> Option<browser_signer::SessionSigner> {
+        self.id_secret(token)
+            .map(browser_signer::SessionSigner::Trusted)
+            .or_else(|| {
+                self.browser_signers
+                    .get(token)
+                    .map(browser_signer::SessionSigner::Browser)
+            })
+    }
+
     /// Get the read-only mode status for a session.
-    pub fn ro_mode(&self, session_token: SessionToken) -> routes::unlock::session::RoMode {
-        if self.secrets.has_secret(session_token) {
+    pub fn ro_mode(
+        &self,
+        session: &routes::unlock::session::UserSession,
+    ) -> routes::unlock::session::RoMode {
+        if session.browser() || self.secrets.has_secret(session.session_token()) {
             routes::unlock::session::RoMode::Rw
         } else {
             routes::unlock::session::RoMode::Ro
@@ -197,6 +215,7 @@ impl UiState {
         session_token: SessionToken,
         secret: Option<RostraIdSecretKey>,
     ) {
+        self.browser_signers.remove(session_token);
         match secret {
             Some(s) => self.secrets.insert(session_token, s),
             None => self.secrets.remove(session_token),
@@ -401,6 +420,7 @@ async fn build_state_and_session(
         });
     let loopback_http = !https_origin && loopback_bind && loopback_origin;
     let state = Arc::new(UiState {
+        browser_signers: browser_signer::BrowserSigners::default(),
         clients,
         default_profile: opts.default_profile,
         welcome_redirect: opts.welcome_redirect.clone(),

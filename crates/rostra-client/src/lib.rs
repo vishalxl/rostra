@@ -42,6 +42,9 @@
 //! materialized views.
 
 pub mod error;
+pub mod event_signer;
+#[cfg(test)]
+mod event_signer_tests;
 
 mod acquired_payload;
 #[cfg(test)]

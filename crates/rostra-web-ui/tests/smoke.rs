@@ -2119,7 +2119,8 @@ async fn secure_unlock_page_offers_in_place_account_creation() {
         .expect("Create Account button");
     assert_eq!(create_account.value().attr("type"), Some("button"));
     assert_eq!(create_account.value().attr("form"), None);
-    assert!(create_account.value().attr("onclick").is_some());
+    assert_eq!(create_account.value().attr("onclick"), None);
+    assert!(body.contains("/assets/browser-identity.js"));
 
     let login_form_selector = Selector::parse("form[action='/unlock'][method='post']").unwrap();
     let login_form = document
@@ -2128,7 +2129,18 @@ async fn secure_unlock_page_offers_in_place_account_creation() {
         .expect("ordinary login form");
     let credential_selector =
         Selector::parse("input[name='username'], input[name='password']").unwrap();
-    assert_eq!(login_form.select(&credential_selector).count(), 2);
+    assert_eq!(login_form.select(&credential_selector).count(), 1);
+    let phrase = login_form
+        .select(&Selector::parse(".o-unlockScreen__mnemonic").unwrap())
+        .next()
+        .unwrap();
+    assert_eq!(phrase.value().attr("name"), None);
+    assert_eq!(phrase.value().attr("value"), None);
+    let trust = login_form
+        .select(&Selector::parse("#trust-server").unwrap())
+        .next()
+        .unwrap();
+    assert_eq!(trust.value().attr("checked"), None);
 }
 
 #[test_log::test(tokio::test(flavor = "multi_thread"))]
@@ -2144,6 +2156,7 @@ async fn normal_login_validates_local_redirects() {
             &[
                 ("username", &id),
                 ("password", &phrase),
+                ("trust_server", "true"),
                 ("redirect", r#"/\attacker.example"#),
             ],
         )
@@ -2157,6 +2170,7 @@ async fn normal_login_validates_local_redirects() {
             &[
                 ("username", &id),
                 ("password", &phrase),
+                ("trust_server", "true"),
                 ("redirect", "/path?query=value"),
             ],
         )
@@ -2200,7 +2214,14 @@ async fn credential_export_requires_https_off_loopback() {
     let id = secret.id().to_string();
     let phrase = secret.to_string();
     let resp = driver
-        .post_form("/unlock", &[("username", &id), ("password", &phrase)])
+        .post_form(
+            "/unlock",
+            &[
+                ("username", &id),
+                ("password", &phrase),
+                ("trust_server", "true"),
+            ],
+        )
         .await;
     assert_eq!(resp.status(), 303);
     let cookie = resp
@@ -2233,7 +2254,14 @@ async fn public_http_origin_overrides_loopback_bind_security() {
     let id = secret.id().to_string();
     let phrase = secret.to_string();
     let resp = driver
-        .post_form("/unlock", &[("username", &id), ("password", &phrase)])
+        .post_form(
+            "/unlock",
+            &[
+                ("username", &id),
+                ("password", &phrase),
+                ("trust_server", "true"),
+            ],
+        )
         .await;
     assert_eq!(resp.status(), 303);
     let cookie = resp
@@ -2254,7 +2282,14 @@ async fn loopback_https_origin_uses_secure_cookie() {
     let phrase = secret.to_string();
 
     let resp = driver
-        .post_form("/unlock", &[("username", &id), ("password", &phrase)])
+        .post_form(
+            "/unlock",
+            &[
+                ("username", &id),
+                ("password", &phrase),
+                ("trust_server", "true"),
+            ],
+        )
         .await;
     assert_eq!(resp.status(), 303);
     let cookie = resp

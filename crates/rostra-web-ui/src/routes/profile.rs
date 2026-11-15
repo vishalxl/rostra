@@ -305,7 +305,7 @@ pub async fn post_follow(
     axum_extra::extract::Form(form): axum_extra::extract::Form<FollowFormData>,
 ) -> RequestResult<Response> {
     let id_secret = state
-        .id_secret(session.session_token())
+        .signer(session.session_token())
         .ok_or_else(|| ReadOnlyModeSnafu.build())?;
 
     let client = state.client(session.id()).await?;
@@ -343,7 +343,7 @@ pub async fn post_follow(
     Ok(Maud(html! {
         // Update the profile summary (for profile page)
         (state
-            .render_profile_summary(profile_id, &session, state.ro_mode(session.session_token()), true)
+            .render_profile_summary(profile_id, &session, state.ro_mode(&session), true)
             .await?)
 
         // Update the followee list (for settings/following page)
@@ -378,7 +378,7 @@ impl UiState {
         session: &UserSession,
         show_profile_actions: bool,
     ) -> RequestResult<Markup> {
-        let ro_mode = self.ro_mode(session.session_token());
+        let ro_mode = self.ro_mode(session);
         Ok(crate::layout::render_app_navbar(
             None,
             html! {

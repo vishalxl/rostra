@@ -119,7 +119,7 @@ pub async fn post_new_post(
     Form(form): Form<PostInput>,
 ) -> RequestResult<impl IntoResponse> {
     let id_secret = state
-        .id_secret(session.session_token())
+        .signer(session.session_token())
         .ok_or_else(|| ReadOnlyModeSnafu.build())?;
 
     let client_handle = state.client(session.id()).await?;
@@ -212,7 +212,7 @@ pub async fn post_new_post(
                         .post_thread_id(post_thread_id)
                         .content(&form.content)
                         .timestamp(rostra_core::Timestamp::now())
-                        .ro(state.ro_mode(session.session_token()))
+                        .ro(state.ro_mode(&session))
                         .call().await?
                     )
                 }
@@ -239,17 +239,9 @@ pub async fn post_new_post(
     // Clear the form content after posting (clear_content = true clears persisted
     // draft)
     let clean_form = if form.news {
-        UiState::news_post_form_inner(
-            state.ro_mode(session.session_token()),
-            Some(client_ref.rostra_id()),
-            true,
-        )
+        UiState::news_post_form_inner(state.ro_mode(&session), Some(client_ref.rostra_id()), true)
     } else {
-        UiState::new_post_form_inner(
-            state.ro_mode(session.session_token()),
-            Some(client_ref.rostra_id()),
-            true,
-        )
+        UiState::new_post_form_inner(state.ro_mode(&session), Some(client_ref.rostra_id()), true)
     };
 
     let self_id = client_ref.rostra_id();
@@ -259,7 +251,7 @@ pub async fn post_new_post(
             ExternalEventId::new(self_id, event_id),
             0,
             None,
-            state.ro_mode(session.session_token()),
+            state.ro_mode(&session),
         ))
     } else {
         None
@@ -291,7 +283,7 @@ pub async fn post_new_post(
                     .maybe_title(news_title.as_deref())
                     .timestamp(rostra_core::Timestamp::now())
                     .maybe_extra_buttons(extra_buttons)
-                    .ro(state.ro_mode(session.session_token()))
+                    .ro(state.ro_mode(&session))
                     .call().await?
                 )
             }
@@ -355,7 +347,7 @@ pub async fn post_post_preview_dialog(
         .maybe_url(news_url.as_ref())
         .maybe_title(news_title.as_deref())
         .timestamp(rostra_core::Timestamp::now())
-        .ro(state.ro_mode(session.session_token()))
+        .ro(state.ro_mode(&session))
         .call()
         .await?;
 
@@ -541,7 +533,7 @@ pub async fn get_new_post_preview(
                     .maybe_url(news_url.as_ref())
                     .maybe_title(news_title)
                     .timestamp(rostra_core::Timestamp::now())
-                    .ro(state.ro_mode(session.session_token()))
+                    .ro(state.ro_mode(&session))
                     .call().await?
                 )
                 (scroll_new_post_preview_into_view())
@@ -588,7 +580,7 @@ pub async fn get_inline_reply(
             form.reply_to,
             form.post_thread_id,
             self_id,
-            state.ro_mode(session.session_token()),
+            state.ro_mode(&session),
         );
 
         let replies_id = super::post::post_replies_html_id(form.post_thread_id, reply_to_id);
@@ -619,7 +611,7 @@ pub async fn get_inline_reply(
                                 .content(djot_content)
                                 .reply_count(comment.reply_count)
                                 .timestamp(comment.ts)
-                                .ro(state.ro_mode(session.session_token()))
+                                .ro(state.ro_mode(&session))
                                 .call().await?)
                         }
                     }
@@ -651,7 +643,7 @@ pub async fn get_inline_reply(
                         .content(djot_content)
                         .reply_count(parent.reply_count)
                         .timestamp(parent.ts)
-                        .ro(state.ro_mode(session.session_token()))
+                        .ro(state.ro_mode(&session))
                         .call().await?)
                 }
             }
@@ -734,7 +726,7 @@ pub async fn post_inline_reply_preview(
                     )
                     .content(&form.content)
                     .timestamp(rostra_core::Timestamp::now())
-                    .ro(state.ro_mode(session.session_token()))
+                    .ro(state.ro_mode(&session))
                     .call().await?
                 )
                 (re_typeset())

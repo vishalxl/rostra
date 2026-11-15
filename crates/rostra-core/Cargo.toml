@@ -23,10 +23,11 @@ include = [
 
 [features]
 default = []
+browser-signing = ["serde", "bincode", "ed25519-dalek", "dep:simple-dns"]
 raster-avatar = ["dep:png", "dep:image-webp", "dep:flate2"]
 avatar-display = ["raster-avatar", "dep:gif", "dep:weezl", "dep:rostra-jpeg-validate", "dep:crc32fast"]
 bincode = ["dep:bincode"]
-ed25519-dalek = ["dep:ed25519-dalek", "dep:rand"]
+ed25519-dalek = ["dep:ed25519-dalek"]
 serde = [
   "dep:serde",
   "dep:serde_json",
@@ -44,6 +45,7 @@ name = "event"
 harness = false
 
 [dependencies]
+simple-dns = { workspace = true, optional = true }
 gif = { workspace = true, optional = true }
 weezl = { workspace = true, optional = true }
 crc32fast = { workspace = true, optional = true }

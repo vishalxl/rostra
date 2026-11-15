@@ -25,6 +25,8 @@ use crate::{SessionToken, SharedState, UiState};
 #[derive(Deserialize)]
 pub struct RedirectQuery {
     redirect: Option<String>,
+    #[serde(default)]
+    trust_server: bool,
 }
 
 pub async fn get(
@@ -54,7 +56,13 @@ pub async fn get(
     let redirect = query.redirect.as_deref().and_then(LocalRedirect::parse);
     let page = Maud(
         state
-            .unlock_page(existing_id, None, None, redirect.as_ref())
+            .unlock_page(
+                existing_id,
+                None,
+                None,
+                redirect.as_ref(),
+                query.trust_server,
+            )
             .await?,
     )
     .into_response();
@@ -71,8 +79,11 @@ pub struct Input {
     #[serde(deserialize_with = "empty_string_as_none")]
     rostra_id: Option<RostraId>,
     #[serde(rename = "password")]
+    #[serde(default)]
     #[serde(deserialize_with = "empty_string_as_none")]
     mnemonic: Option<RostraIdSecretKey>,
+    #[serde(default)]
+    trust_server: bool,
     #[serde(default)]
     #[serde(deserialize_with = "empty_string_as_none")]
     redirect: Option<String>,
@@ -91,6 +102,13 @@ pub async fn post_unlock(
     session: Session,
     Form(form): Form<Input>,
 ) -> RequestResult<Response> {
+    if form.mnemonic.is_some() && !form.trust_server {
+        return Ok((
+            StatusCode::BAD_REQUEST,
+            "Secret upload requires explicit server trust.",
+        )
+            .into_response());
+    }
     let redirect_path = form.redirect.as_deref().and_then(LocalRedirect::parse);
     let rostra_id = form.rostra_id().context(UnlockSnafu)?;
 
@@ -108,6 +126,7 @@ pub async fn post_unlock(
                             span ."o-unlockScreen_notice" { (error_message)}
                         },
                         redirect_path.as_ref(),
+                        form.trust_server,
                     )
                     .await?,
             )));
@@ -115,6 +134,11 @@ pub async fn post_unlock(
     };
 
     // 2. Insert session data and save to store
+    if let Some(old) = SessionToken::from_session(&session) {
+        state.set_session_secret(old, None);
+    }
+    session.clear().await;
+    session.cycle_id().await.boxed().context(OtherSnafu)?;
     session
         .insert(SESSION_KEY, &UserSessionData::new(rostra_id))
         .await
@@ -152,24 +176,16 @@ impl UiState {
     async fn unlock_page(
         &self,
         current_rostra_id: Option<RostraId>,
-        current_secret_key: Option<RostraIdSecretKey>,
+        _current_secret_key: Option<RostraIdSecretKey>,
         notification: impl Into<Option<Markup>>,
         redirect: Option<&LocalRedirect>,
+        trust_server: bool,
     ) -> RequestResult<Markup> {
         let notification = notification.into();
         let create_account_button = if self.recovery_transport_secure() {
-            let random_secret_key = RostraIdSecretKey::generate();
-            let random_mnemonic = random_secret_key.to_string();
-            let random_rostra_id = random_secret_key.id().to_string();
-            let fill_credentials_onclick = format!(
-                "document.querySelector('.o-unlockScreen__id').value = '{random_rostra_id}'; \
-                 document.querySelector('.o-unlockScreen__mnemonic').value = '{random_mnemonic}';"
-            );
-
             fragment::button("o-unlockScreen__generateButton", "Create Account")
                 .button_type("button")
-                .onclick(&fill_credentials_onclick)
-                .title("Fill the login fields with a new Rostra account credential.")
+                .title("Generate an identity locally in this browser.")
                 .requires_js(true)
                 .call()
         } else {
@@ -186,6 +202,7 @@ impl UiState {
                     action="/unlock"
                     method="post"
                     autocomplete="on"
+                    data-server-trusted=[trust_server.then_some("true")]
                 {
                     @if let Some(redirect_path) = redirect {
                         input type="hidden" name="redirect" value=(redirect_path) {}
@@ -196,7 +213,8 @@ impl UiState {
                     div ."o-unlockScreen__header"  {
                         h4 { "Login to Rostra" }
                         p { "Provide existing RostraID (public key) only to log in in read-only mode," }
-                        p { "or Rostra secret passphrase to log in normally." }
+                        p { "Or import a secret passphrase locally. By default this browser signs for you; the server does not receive your identity secret." }
+                        p { "An encrypted copy stays in this browser, unlocked by a separate session key from the server. Signing works across pages and tabs while signed in. Private messages require explicit server trust." }
                         p {
                             "Create Account to generate a new Rostra identity. Save its recovery phrase in your password manager."
                         }
@@ -216,11 +234,10 @@ impl UiState {
                     div."o-unlockScreen__mnemonicLine" {
                         input ."o-unlockScreen__mnemonic"
                             type="password"
-                            name="password"
+                             name=[trust_server.then_some("password")]
                             autocomplete="current-password"
                             placeholder="Mnemonic (Secret Key) - if empty, read-only mode"
                             title="The mnemonic is a 24-word phrase encoding your identity's secret key"
-                            value=(current_secret_key.as_ref().map(ToString::to_string).unwrap_or_default())
                             { }
                         (fragment::button("o-unlockScreen__roButton", "Clear\u{a0}secret")
                             .button_type("button")
@@ -231,6 +248,24 @@ impl UiState {
                     div ."o-unlockScreen__unlockLine" {
                         (create_account_button)
                     }
+                    @if trust_server {
+                        input type="hidden" name="trust_server" value="true" {}
+                        p { "Server-trusted sign-in: this form sends your secret passphrase to the server." }
+                        a href="/unlock" { "Cancel server trust and return to browser-only sign-in" }
+                    } @else {
+                        label {
+                            input type="checkbox" id="trust-server" name="trust_server" value="true" {}
+                            " Trust this server with my secret passphrase"
+                        }
+                    }
+                    p { "Optional higher-trust mode sends the secret to this server and enables private messages. It is never enabled automatically." }
+                    noscript {
+                        p { "Browser-held signing requires JavaScript and WebAssembly." }
+                        @if !trust_server {
+                            a href="/unlock?trust_server=true" { "Explicitly use server-trusted sign-in without JavaScript" }
+                        }
+                    }
+                    p id="identity-status" role="status" aria-live="polite" {}
                 }
                 @if !self.recovery_transport_secure() {
                     p ."o-unlockScreen_notice" {

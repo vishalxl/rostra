@@ -24,7 +24,7 @@ pub async fn add_followee(
     Form(form): Form<Input>,
 ) -> RequestResult<Response> {
     let id_secret = state
-        .id_secret(session.session_token())
+        .signer(session.session_token())
         .ok_or_else(|| ReadOnlyModeSnafu.build())?;
     state
         .client(session.id())

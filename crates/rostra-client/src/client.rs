@@ -32,6 +32,8 @@ use tokio::sync::{RwLock, broadcast};
 use tokio::time::Instant;
 use tracing::{debug, info, trace, warn};
 
+use crate::event_signer::{EventSigner, sign};
+
 mod child_task;
 mod dm;
 mod dm_device_request;
@@ -646,7 +648,7 @@ impl Client {
         Ok(())
     }
 
-    pub async fn publish_node_announcement(&self, id_secret: RostraIdSecretKey) -> PostResult<()> {
+    pub async fn publish_node_announcement(&self, id_secret: impl EventSigner) -> PostResult<()> {
         self.publish_event(
             id_secret,
             content_kind::NodeAnnouncement::Iroh {
@@ -728,6 +730,28 @@ impl Client {
 
     pub(crate) fn start_head_merger(&self, secret_id: RostraIdSecretKey) {
         self.spawn_task(HeadMerger::new(self, secret_id).run());
+    }
+
+    /// Service discovery and merges only while a browser connection owns this
+    /// future. Dropping it cancels its tasks; it never activates DM authority.
+    pub async fn run_browser_signer(&self, signer: &impl EventSigner) {
+        if signer.id() != self.id || self.require_open_for_signing().is_err() {
+            return;
+        }
+        let endpoint = self.local_iroh_id();
+        if !self
+            .db
+            .get_id_endpoints(self.id)
+            .await
+            .iter()
+            .any(|((_, known), _)| *known == endpoint)
+        {
+            let _ = self.publish_node_announcement(signer).await;
+        }
+        tokio::join!(
+            PkarrIdPublisher::new(self, signer).run(),
+            HeadMerger::new(self, signer).run(),
+        );
     }
 
     pub(crate) fn start_request_handler(&self) {
@@ -1048,7 +1072,7 @@ impl Client {
     #[builder]
     pub async fn publish_event<C>(
         &self,
-        #[builder(start_fn)] id_secret: RostraIdSecretKey,
+        #[builder(start_fn)] id_secret: impl EventSigner,
         #[builder(start_fn)] content: C,
         replace: Option<ShortEventId>,
     ) -> PostResult<VerifiedEvent>
@@ -1061,7 +1085,7 @@ impl Client {
 
     async fn publish_event_with_clock<C>(
         &self,
-        id_secret: RostraIdSecretKey,
+        id_secret: impl EventSigner,
         content: C,
         replace: Option<ShortEventId>,
         clock: &impl follow_ordering::FollowClock,
@@ -1118,7 +1142,7 @@ impl Client {
             event.timestamp = (*timestamp).into();
         }
         self.require_open_for_signing()?;
-        let signed_event = event.signed_by(id_secret);
+        let signed_event = sign(&id_secret, event, &encoded.raw).await?;
 
         let verified_event = VerifiedEvent::verify_signed(self.id, signed_event)
             .expect("Can't fail to verify self-created event");
@@ -1168,7 +1192,7 @@ impl Client {
 
     pub async fn post_shoutbox(
         &self,
-        id_secret: RostraIdSecretKey,
+        id_secret: impl EventSigner,
         body: String,
     ) -> PostResult<VerifiedEvent> {
         self.publish_event(id_secret, content_kind::Shoutbox { djot_content: body })
@@ -1178,7 +1202,7 @@ impl Client {
 
     pub async fn social_post(
         &self,
-        id_secret: RostraIdSecretKey,
+        id_secret: impl EventSigner,
         body: String,
         reply_to: Option<ExternalEventId>,
         persona_tags: BTreeSet<PersonaTag>,
@@ -1193,7 +1217,7 @@ impl Client {
 
     pub async fn social_news_post(
         &self,
-        id_secret: RostraIdSecretKey,
+        id_secret: impl EventSigner,
         body: String,
         url: Option<url::Url>,
         title: Option<String>,
@@ -1213,7 +1237,7 @@ impl Client {
 
     pub async fn set_social_vote(
         &self,
-        id_secret: RostraIdSecretKey,
+        id_secret: impl EventSigner,
         post_id: ExternalEventId,
         upvote: Option<bool>,
     ) -> PostResult<VerifiedEvent> {
@@ -1232,7 +1256,7 @@ impl Client {
     /// `rostra_core::avatar` validation for replacements and presentation.
     pub async fn post_social_profile_update(
         &self,
-        id_secret: RostraIdSecretKey,
+        id_secret: impl EventSigner,
         display_name: String,
         bio: String,
         avatar: Option<(String, Vec<u8>)>,
@@ -1257,7 +1281,7 @@ impl Client {
 
     pub async fn follow(
         &self,
-        id_secret: RostraIdSecretKey,
+        id_secret: impl EventSigner,
         followee_id: RostraId,
         tags_selector: PersonasTagsSelector,
     ) -> PostResult<VerifiedEvent> {
@@ -1276,7 +1300,7 @@ impl Client {
 
     pub async fn unfollow(
         &self,
-        id_secret: RostraIdSecretKey,
+        id_secret: impl EventSigner,
         followee: RostraId,
     ) -> PostResult<VerifiedEvent> {
         self.publish_event(
@@ -1293,7 +1317,7 @@ impl Client {
     }
     pub async fn publish_omni_tbd(
         &self,
-        id_secret: RostraIdSecretKey,
+        id_secret: impl EventSigner,
         body: String,
     ) -> PostResult<()> {
         self.require_open_for_signing()?;
@@ -1345,7 +1369,7 @@ impl Client {
                                 .content(&content.raw)
                                 .build();
 
-                            (event.signed_by(id_secret), content)
+                            (sign(&id_secret, event, &content.raw).await?, content)
                         });
                     }
 

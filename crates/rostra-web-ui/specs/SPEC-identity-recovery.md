@@ -10,12 +10,11 @@ The recovery phrase grants permanent control of a Rostra identity and cannot be
 reset by Rostra. Identity settings warn the user to keep it secret and save it
 only to a trusted password manager or offline backup.
 
-Identity settings include the credential only when all of these conditions
-hold:
+Identity settings expose the credential only when all of these conditions hold:
 
 - the request has an authenticated current session;
-- that exact session holds the matching identity's secret key and is therefore
-  read-write; and
+- that exact session can recover the matching identity through its chosen
+  custody mode; and
 - the server's effective origin is HTTPS or loopback HTTP.
 
 Read-only and insecure-transport responses from these backup surfaces contain
@@ -27,14 +26,19 @@ Content Security Policy that denies framing.
 Identity settings present the phrase in a labeled, masked, read-only field with
 a conventional copy action and a clear warning. Masking reduces accidental
 shoulder-surfing but is not a security boundary: the secret is present in the
-authorized page source.
+authorized DOM. Server-trusted sessions receive it in page source; browser-held
+sessions populate the empty field locally from WASM. Read-only sessions do
+neither. The custody rules are defined by
+[SPEC-browser-identity](SPEC-browser-identity.md).
 
 On a secure `/unlock` page, Create Account is a browser-local convenience that
 fills the existing login form with a newly generated identity and recovery
-phrase. It does not submit or navigate. This intentionally requires JavaScript:
-without it, users must provide an existing credential to the ordinary login
-form. The generated credential is present in the secure page source, so the
-response uses the same sensitive headers as the authenticated recovery export.
+phrase. It does not submit or navigate. This requires JavaScript. Without it,
+users can provide an existing credential to an explicitly server-trusted
+ordinary login form or log in read-only. Rust/WASM generates the credential
+locally using browser secure randomness; no generated credential is
+embedded in the server page source. The response retains the same sensitive
+headers as the authenticated recovery export.
 
 Clipboard access is an optional browser-local enhancement. It reports success
 only after the Clipboard API resolves. On rejection or an unavailable API, it

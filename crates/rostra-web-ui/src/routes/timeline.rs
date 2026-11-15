@@ -183,7 +183,7 @@ pub async fn post_news_vote(
         }
     };
     let id_secret = state
-        .id_secret(session.session_token())
+        .signer(session.session_token())
         .ok_or_else(|| ReadOnlyModeSnafu.build())?;
     let client_handle = state.client(session.id()).await?;
     let client_ref = client_handle.client_ref()?;
@@ -200,7 +200,7 @@ pub async fn post_news_vote(
         form.post_id,
         vote_sum,
         self_vote,
-        state.ro_mode(session.session_token()),
+        state.ro_mode(&session),
     )))
 }
 
@@ -331,7 +331,7 @@ pub async fn get_post_replies(
                     .post_thread_id(post_thread_id)
                     .maybe_content(parent.content.djot_content.as_deref())
                     .timestamp(parent.ts)
-                    .ro(state.ro_mode(session.session_token()))
+                    .ro(state.ro_mode(&session))
                     .call().await?)
             }
         }
@@ -348,7 +348,7 @@ pub async fn get_post_replies(
                         .content(djot_content)
                         .reply_count(comment.reply_count)
                         .timestamp(comment.ts)
-                        .ro(state.ro_mode(session.session_token()))
+                        .ro(state.ro_mode(&session))
                         .call().await?)
                 }
             }
@@ -381,7 +381,7 @@ impl UiState {
         let client_ref = client.client_ref()?;
         let user_id = client_ref.rostra_id();
 
-        let ro_mode = self.ro_mode(session.session_token());
+        let ro_mode = self.ro_mode(session);
         Ok(crate::layout::render_app_navbar(
             None,
             html! {
@@ -852,7 +852,7 @@ impl UiState {
                                 .content(djot_content)
                                 .reply_count(comment.reply_count)
                                 .timestamp(comment.ts)
-                                .ro(self.ro_mode(session.session_token()))
+                                .ro(self.ro_mode(session))
                                 .call().await?)
                         }
                     }
@@ -972,7 +972,7 @@ impl UiState {
                                     post_id,
                                     client_ref.db().get_social_vote_sum(post_id).await,
                                     client_ref.get_self_social_vote(post_id).await.flatten(),
-                                    self.ro_mode(session.session_token()),
+                                    self.ro_mode(session),
                                 ))
                             } else {
                                 None
@@ -1002,7 +1002,7 @@ impl UiState {
                                         .reply_count(post.reply_count)
                                         .timestamp(post.ts)
                                         .maybe_extra_buttons(extra_buttons)
-                                        .ro(self.ro_mode(session.session_token()))
+                                        .ro(self.ro_mode(session))
                                         .call()
                                         .await?
                                 )

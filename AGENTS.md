@@ -128,19 +128,22 @@ Key web UI files:
 - Follow
   [`DESIGN-server-rendered-hypermedia`](crates/rostra-web-ui/specs/DESIGN-server-rendered-hypermedia.md):
   changed workflows must work through ordinary HTTP without JavaScript. Alpine
-  is progressive enhancement; `/unlock` Create Account is the documented
-  browser-local exception that fills the login form without submitting.
+  is progressive enhancement. Browser-held signing and local Create Account
+  are the documented JavaScript/WASM custody exceptions in
+  [`SPEC-browser-identity`](crates/rostra-web-ui/specs/SPEC-browser-identity.md);
+  application navigation remains ordinary server-rendered HTTP.
 - Apply
   [`REQ-ui-functionality-security`](crates/rostra-web-ui/specs/REQ-ui-functionality-security.md):
   the no-JavaScript baseline is not a ban on required first-party browser
   conveniences, and implementation mechanisms do not become stakeholder
   mandates.
 - For keyboard shortcuts that trigger `requestSubmit()`, always use `keyup` (not `keydown`). `keydown` fires repeatedly with key auto-repeat, which can cause duplicate form submissions and race conditions in alpine-ajax.
-- Keep authenticated Settings recovery export server-rendered, session-scoped,
+- Keep authenticated Settings recovery export session-scoped,
   unavailable to read-only sessions, and protected by the sensitive response
   headers in `routes/recovery.rs`. Its recovery phrase uses a masked read-only
   field and a conventional copy control; do not add reveal dialogs or
-  confirmation steps.
-- `/unlock` Create Account may expose a generated credential only in a secure
-  response with those sensitive headers. It fills editable login fields without
+  confirmation steps. Server-trusted recovery is server-rendered; browser-held
+  recovery populates an empty field locally and never sends the root.
+- `/unlock` Create Account generates locally in WASM only on secure origins.
+  Its page retains sensitive headers; it fills editable login fields without
   submitting or navigating.

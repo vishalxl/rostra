@@ -54,7 +54,7 @@
           flakeboxLib.mkFenixToolchain (
             toolchainArgs
             // {
-              targets = pkgs.lib.getAttrs [ "default" ] (flakeboxLib.mkStdTargets { });
+              targets = pkgs.lib.getAttrs [ "default" "wasm32-unknown" ] (flakeboxLib.mkStdTargets { });
             }
           )
         );
@@ -70,6 +70,17 @@
           paths = buildPaths;
         };
 
+        browserIdentityWasm = toolchainAll.craneLib.buildPackage {
+          pname = "rostra-browser-identity-wasm";
+          src = buildSrc;
+          cargoExtraArgs = "--package rostra-browser-identity --target wasm32-unknown-unknown";
+          doCheck = false;
+          installPhaseCommand = ''
+            mkdir -p $out
+            cp target/wasm32-unknown-unknown/$CARGO_PROFILE/rostra_browser_identity.wasm $out/identity.wasm
+          '';
+        };
+
         multiBuild =
           (flakeboxLib.craneMultiBuild {
             toolchains = stdToolchains;
@@ -83,6 +94,7 @@
                     src = buildSrc;
                     nativeBuildInputs = [ ];
                     env.RUSTDOCFLAGS = "-D warnings";
+                    env.ROSTRA_BROWSER_IDENTITY_WASM = "${browserIdentityWasm}/identity.wasm";
                   }
                 );
               in
@@ -104,8 +116,14 @@
                         node --test ${./crates/rostra-web-ui/tests/post-navigation.js}
                       ROSTRA_APP_JS=${buildSrc}/crates/rostra-web-ui/assets/app.js \
                         node --test ${./crates/rostra-web-ui/tests/messages.js}
+                      ROSTRA_BROWSER_IDENTITY_WASM=${browserIdentityWasm}/identity.wasm \
+                        ROSTRA_BROWSER_IDENTITY_JS=${buildSrc}/crates/rostra-web-ui/assets/browser-identity.js \
+                        ROSTRA_BROWSER_MEDIA_VECTOR=${buildSrc}/crates/rostra-browser-identity/tests/fixtures/media-signature.json \
+                        node --test ${./crates/rostra-web-ui/tests/browser-identity.js}
                       touch $out
                     '';
+
+                inherit browserIdentityWasm;
 
                 workspaceDeps = craneLib.buildWorkspaceDepsOnly { };
 
@@ -126,6 +144,7 @@
                       "--no-default-features --features bincode" \
                       "--no-default-features --features ed25519-dalek" \
                       "--no-default-features --features serde" \
+                      "--no-default-features --features browser-signing" \
                       "--no-default-features --features ed25519-dalek,bincode" \
                       "--no-default-features --features ed25519-dalek,serde" \
                       "--no-default-features --features serde,bincode" \
