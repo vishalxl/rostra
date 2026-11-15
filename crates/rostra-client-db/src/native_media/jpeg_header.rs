@@ -24,8 +24,9 @@ pub(super) fn dimensions(encoded: &[u8], len: usize) -> Option<(u32, u32)> {
         if segment == 0 && marker != 0xe0 {
             return None;
         }
-        // Only small fixed metadata is retained on the stack. Tables are skipped
-        // here; complete table/scan/entropy validation belongs to the reader.
+        // Only small fixed metadata is retained on the stack. Tables are
+        // skipped here; complete table/scan/entropy validation belongs
+        // to the reader.
         let mut data = [0u8; 15];
         match marker {
             0xe0 if segment == 0 && size == 16 => {

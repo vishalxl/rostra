@@ -157,7 +157,8 @@ impl MissingEventFetcher {
             match reason {
                 WakeReason::HolderNotified => {
                     // Persist the consumed wake before awaiting anything else.
-                    // Ordinary notifications/retries cannot cancel this deadline.
+                    // Ordinary notifications/retries cannot cancel this
+                    // deadline.
                     next_hint_turn = Some(tokio::time::Instant::now() + INITIAL_RETRY_DELAY);
                 }
                 WakeReason::Notification(author) => {

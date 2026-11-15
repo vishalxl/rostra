@@ -162,7 +162,8 @@ async fn database_only_eviction_reuses_storage_then_reaps_and_reopens() -> anyho
     released(&old_database).await?;
     {
         // Weak upgrade failure can precede destructor completion. The same lock
-        // used by cold loads establishes that file close and detachment finished.
+        // used by cold loads establishes that file close and detachment
+        // finished.
         let _closed = manager.load_lock.lock().await;
         let mut probe = Database::new_in_memory(a).await?;
         probe.attach_payload_account(&account)?;
@@ -380,8 +381,9 @@ async fn panicked_constructor_retry_waits_for_db_less_task_join() -> anyhow::Res
                     async move {
                         tokio::task::block_in_place(|| {
                             task_started.notify_one();
-                            // No DB/Client ownership: only retained joins can protect
-                            // retry from overlapping this still-running worker.
+                            // No DB/Client ownership: only retained joins can
+                            // protect retry from
+                            // overlapping this still-running worker.
                             let _ = blocked.recv();
                         });
                         task_finished.store(true, std::sync::atomic::Ordering::Release);

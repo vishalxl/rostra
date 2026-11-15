@@ -36,9 +36,10 @@ impl MpscWorker {
             self.senders[component] = Some(sender);
         }
 
-        // we do the "take out value and put it back in once we're done" dance here
-        // and in all other message-passing methods because there's not that many rows
-        // and this should be cheaper than spawning MAX_COMPONENTS many threads up front
+        // we do the "take out value and put it back in once we're done" dance
+        // here and in all other message-passing methods because there's
+        // not that many rows and this should be cheaper than spawning
+        // MAX_COMPONENTS many threads up front
         let sender = self.senders[component].as_mut().unwrap();
         sender
             .send(WorkerMsg::Start(row_data))
@@ -90,8 +91,9 @@ fn create_worker() -> (Sender<WorkerMsg>, impl FnOnce() + 'static) {
             match message {
                 WorkerMsg::Start(mut data) => {
                     // we always set component index to 0 for worker threads
-                    // because they only ever handle one per thread and we don't want them
-                    // to attempt to access nonexistent components
+                    // because they only ever handle one per thread and we don't
+                    // want them to attempt to access
+                    // nonexistent components
                     data.index = 0;
                     worker.start_immediate(data);
                 }

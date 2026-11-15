@@ -276,7 +276,8 @@ where
                         | MediaTransform::XPostImage { alt, .. }
                         | MediaTransform::EmbeddableMedia { alt, .. }
                         | MediaTransform::ExternalImage { alt, .. } => {
-                            // Append to alt text (may be split across multiple Str events)
+                            // Append to alt text (may be split across multiple
+                            // Str events)
                             alt.push_str(&s);
                             Ok(())
                         }
@@ -529,7 +530,8 @@ where
                     }
                 } else {
                     // Not a media transform - just pass through the End event
-                    // Note: the pop already happened in the if-let condition above
+                    // Note: the pop already happened in the if-let condition
+                    // above
                     self.inner.emit(Event::End).await
                 }
             }
@@ -679,7 +681,8 @@ where
             }
             Event::Start(Container::Image(url, link_type), attr) => {
                 if Self::is_dangerous_url(&url) {
-                    // Replace dangerous URL with empty string (broken image is safer)
+                    // Replace dangerous URL with empty string (broken image is
+                    // safer)
                     self.inner
                         .emit(Event::Start(
                             Container::Image(Cow::Borrowed(""), link_type),

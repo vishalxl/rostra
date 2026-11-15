@@ -152,7 +152,8 @@ async fn news_vote_public_retries_clocks_reopen_shutdown() -> anyhow::Result<()>
         .await?;
     assert!(c.timestamp() < d.timestamp());
     // A remote device may pin the existing singleton clock at MAX. The nonce
-    // remains the target's singleton key and must never be replaced by request ID.
+    // remains the target's singleton key and must never be replaced by request
+    // ID.
     let payload = down.to_social_vote();
     let raw = payload.serialize_cbor()?;
     let mut event = Event::builder_raw_content()

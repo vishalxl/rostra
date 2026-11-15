@@ -147,9 +147,10 @@ impl Worker for Scoped {
 
             let [res0, res1, res2, res3] = &mut inner.results;
 
-            // Lazily get the blocks. Note: if we've already collected results from a
-            // component then the result vector has already been
-            // deallocated/taken. But no more tasks should be created for it.
+            // Lazily get the blocks. Note: if we've already collected results
+            // from a component then the result vector has already
+            // been deallocated/taken. But no more tasks should be
+            // created for it.
             let mut result_blocks = [
                 res0.get_mut(inner.offsets[0]..).unwrap_or(&mut []),
                 res1.get_mut(inner.offsets[1]..).unwrap_or(&mut []),
@@ -157,7 +158,8 @@ impl Worker for Scoped {
                 res3.get_mut(inner.offsets[3]..).unwrap_or(&mut []),
             ];
 
-            // First we schedule everything, making sure their index is right etc.
+            // First we schedule everything, making sure their index is right
+            // etc.
             for (index, data) in iter {
                 let metadata = metadatas[index].unwrap();
                 let quantization_table = inner.quantization_tables[index].as_ref().unwrap().clone();

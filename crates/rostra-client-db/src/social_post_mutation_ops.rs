@@ -46,7 +46,8 @@ impl Database {
         .await
     }
 
-    // Keep the shared table-snapshot validation identical across receipt policies.
+    // Keep the shared table-snapshot validation identical across receipt
+    // policies.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn prepare_social_post_mutation_tx(
         &self,

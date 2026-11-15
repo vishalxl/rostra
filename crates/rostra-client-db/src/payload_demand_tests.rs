@@ -1270,8 +1270,9 @@ async fn demand_cancellation_and_reservation_release_serialize_with_prune() -> a
             Instant::now() + Duration::from_secs(5),
             || {
                 release_thread = Some(std::thread::spawn(move || {
-                    // Removal-sensitive assertion: both owner Drop implementations
-                    // must arbitrate against the mutex held through this reducer.
+                    // Removal-sensitive assertion: both owner Drop
+                    // implementations must arbitrate
+                    // against the mutex held through this reducer.
                     assert!(matches!(
                         db2.payload_admission.demands.try_lock(),
                         Err(std::sync::TryLockError::WouldBlock)

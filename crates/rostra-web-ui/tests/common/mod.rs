@@ -240,7 +240,8 @@ impl UiDriver {
     }
 
     fn new(base_url: String) -> Self {
-        let client = reqwest::Client::builder()
+        let client = rostra_client::http::mozilla_root_client_builder()
+            .expect("Compiled Mozilla certificates are valid")
             .cookie_store(true)
             // Don't auto-follow redirects — let tests assert on redirect targets.
             .redirect(reqwest::redirect::Policy::none())

@@ -2,10 +2,10 @@
   description = "Rostra";
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-25.11";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
     nixpkgs-agent-browser.url = "github:NixOS/nixpkgs/nixos-unstable";
     flake-utils.url = "github:numtide/flake-utils";
-    flakebox.url = "github:rustshop/flakebox?rev=6e598cc15b5c2b576f24862cd1bc22edad5f00a1";
+    flakebox.url = "github:rustshop/flakebox?rev=35d966d748541a1bbc96ba7c75bfca8678b43d95";
 
     bundlers = {
       url = "github:NixOS/bundlers";
@@ -152,28 +152,28 @@
                       "--all-features" \
                     ; do
                       >&2 echo "Checking rostra-core $combo ..."
-                      cargo check --profile $CARGO_PROFILE --package rostra-core $combo
+                      cargo check --locked --profile $CARGO_PROFILE --package rostra-core $combo
                     done
-                    cargo test --profile $CARGO_PROFILE --package rostra-core --features raster-avatar avatar::
-                    cargo test --profile $CARGO_PROFILE --package rostra-core --features raster-avatar static_media::
-                    cargo test --profile $CARGO_PROFILE --package rostra-core --features avatar-display avatar_display::
-                    cargo clippy --profile $CARGO_PROFILE --package rostra-core --features avatar-display --lib --tests -- -D warnings
-                    cargo test --profile $CARGO_PROFILE --package rostra-client-db --features native-media native_media::
-                    cargo test --profile $CARGO_PROFILE --package rostra-client-db --features native-media-jpeg native_media::
-                    cargo test --profile $CARGO_PROFILE --package rostra-jpeg-validate
-                    cargo clippy --profile $CARGO_PROFILE --package rostra-jpeg-validate --all-targets -- -D warnings
-                    cargo clippy --profile $CARGO_PROFILE --package rostra-client-db --features native-media-jpeg --all-targets -- -D warnings
-                    cargo test --profile $CARGO_PROFILE --package rostra-client-db --features native-media media_request_tests::
-                    cargo test --profile $CARGO_PROFILE --package rostra-client --features native-media media_request_tests::
-                    cargo clippy --profile $CARGO_PROFILE --package rostra-client --features native-media --all-targets -- -D warnings
-                    cargo clippy --profile $CARGO_PROFILE --package rostra-client-db --features native-media --all-targets -- -D warnings
+                    cargo test --locked --profile $CARGO_PROFILE --package rostra-core --features raster-avatar avatar::
+                    cargo test --locked --profile $CARGO_PROFILE --package rostra-core --features raster-avatar static_media::
+                    cargo test --locked --profile $CARGO_PROFILE --package rostra-core --features avatar-display avatar_display::
+                    cargo clippy --locked --profile $CARGO_PROFILE --package rostra-core --features avatar-display --lib --tests -- -D warnings
+                    cargo test --locked --profile $CARGO_PROFILE --package rostra-client-db --features native-media native_media::
+                    cargo test --locked --profile $CARGO_PROFILE --package rostra-client-db --features native-media-jpeg native_media::
+                    cargo test --locked --profile $CARGO_PROFILE --package rostra-jpeg-validate
+                    cargo clippy --locked --profile $CARGO_PROFILE --package rostra-jpeg-validate --all-targets -- -D warnings
+                    cargo clippy --locked --profile $CARGO_PROFILE --package rostra-client-db --features native-media-jpeg --all-targets -- -D warnings
+                    cargo test --locked --profile $CARGO_PROFILE --package rostra-client-db --features native-media media_request_tests::
+                    cargo test --locked --profile $CARGO_PROFILE --package rostra-client --features native-media media_request_tests::
+                    cargo clippy --locked --profile $CARGO_PROFILE --package rostra-client --features native-media --all-targets -- -D warnings
+                    cargo clippy --locked --profile $CARGO_PROFILE --package rostra-client-db --features native-media --all-targets -- -D warnings
                   '';
                 };
 
                 tests = craneLib.cargoNextest {
                   cargoArtifacts = workspace;
                   doInstallCargoArtifacts = false;
-                  cargoNextestExtraArgs = "--workspace --show-progress none";
+                  cargoNextestExtraArgs = "--locked --workspace --show-progress none";
                 };
 
                 clippy = craneLib.cargoClippy {

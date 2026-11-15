@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use pkarr::SignedPacket;
-use rand::Rng as _;
+use rand::RngExt as _;
 use rostra_client_db::CurrentState;
 use rostra_core::ShortEventId;
 use rostra_core::browser_signing::Discovery;

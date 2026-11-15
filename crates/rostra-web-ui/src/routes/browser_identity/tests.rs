@@ -119,7 +119,10 @@ async fn connect(
     origin: &str,
     cookie: &str,
 ) -> tokio_tungstenite::WebSocketStream<reqwest::Upgraded> {
-    let response = reqwest::Client::new()
+    let response = rostra_client::http::mozilla_root_client_builder()
+        .unwrap()
+        .build()
+        .unwrap()
         .get(format!("{origin}/identity/socket?v=1"))
         .header("Cookie", cookie)
         .header("Origin", origin)

@@ -296,7 +296,8 @@ async fn oversized_corrupt_and_mismatched_profiles_keep_independent_evidence() -
         ProfileIssue::Corrupt,
     );
 
-    // An enormous hostile string length is borrowed/preflighted, never allocated.
+    // An enormous hostile string length is borrowed/preflighted, never
+    // allocated.
     let mut hostile = read::encoded((record.ts, record.inner.event_id))?;
     hostile.extend(read::encoded(u64::MAX)?);
     raw_profile(&db, other.id(), &hostile).await?;

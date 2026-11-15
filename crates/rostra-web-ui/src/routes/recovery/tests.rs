@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use cssparser::{
-    AtRuleParser, CowRcStr, DeclarationParser, ParseError, Parser, ParserInput,
-    QualifiedRuleParser, RuleBodyItemParser, RuleBodyParser, StyleSheetParser,
+    AtRuleParser, CowRcStr, DeclarationParser, ParseError, Parser, QualifiedRuleParser,
+    RuleBodyItemParser, RuleBodyParser, StyleSheetParser,
 };
 use rostra_core::id::RostraIdSecretKey;
 use scraper::{Html, Selector};
@@ -17,11 +17,12 @@ impl<'i> DeclarationParser<'i> for DeclarationCollector {
     type Declaration = (String, String);
     type Error = ();
 
-    fn parse_value<'t>(
+    fn parse_value(
         &mut self,
         name: CowRcStr<'i>,
-        input: &mut Parser<'i, 't>,
-    ) -> Result<Self::Declaration, ParseError<'i, Self::Error>> {
+        input: &mut Parser<'i>,
+        _: &cssparser::ParserState,
+    ) -> Result<Self::Declaration, ParseError<Self::Error>> {
         let start = input.position();
         while input.next_including_whitespace_and_comments().is_ok() {}
         Ok((name.to_string(), input.slice_from(start).trim().to_owned()))
@@ -57,21 +58,21 @@ impl<'i> QualifiedRuleParser<'i> for StylesheetCollector {
     type QualifiedRule = (String, Declarations);
     type Error = ();
 
-    fn parse_prelude<'t>(
+    fn parse_prelude(
         &mut self,
-        input: &mut Parser<'i, 't>,
-    ) -> Result<Self::Prelude, ParseError<'i, Self::Error>> {
+        input: &mut Parser<'i>,
+    ) -> Result<Self::Prelude, ParseError<Self::Error>> {
         let start = input.position();
         while input.next_including_whitespace_and_comments().is_ok() {}
         Ok(input.slice_from(start).trim().to_owned())
     }
 
-    fn parse_block<'t>(
+    fn parse_block(
         &mut self,
         selector: Self::Prelude,
         _: &cssparser::ParserState,
-        input: &mut Parser<'i, 't>,
-    ) -> Result<Self::QualifiedRule, ParseError<'i, Self::Error>> {
+        input: &mut Parser<'i>,
+    ) -> Result<Self::QualifiedRule, ParseError<Self::Error>> {
         let declarations = RuleBodyParser::new(input, &mut DeclarationCollector)
             .filter_map(Result::ok)
             .collect();
@@ -84,11 +85,11 @@ impl<'i> AtRuleParser<'i> for StylesheetCollector {
     type AtRule = (String, Declarations);
     type Error = ();
 
-    fn parse_prelude<'t>(
+    fn parse_prelude(
         &mut self,
         name: CowRcStr<'i>,
-        input: &mut Parser<'i, 't>,
-    ) -> Result<Self::Prelude, ParseError<'i, Self::Error>> {
+        input: &mut Parser<'i>,
+    ) -> Result<Self::Prelude, ParseError<Self::Error>> {
         while input.next_including_whitespace_and_comments().is_ok() {}
         Ok(format!("@{name}"))
     }
@@ -101,25 +102,25 @@ impl<'i> AtRuleParser<'i> for StylesheetCollector {
         Ok((prelude, Declarations::new()))
     }
 
-    fn parse_block<'t>(
+    fn parse_block(
         &mut self,
         prelude: Self::Prelude,
         _: &cssparser::ParserState,
-        input: &mut Parser<'i, 't>,
-    ) -> Result<Self::AtRule, ParseError<'i, Self::Error>> {
+        input: &mut Parser<'i>,
+    ) -> Result<Self::AtRule, ParseError<Self::Error>> {
         while input.next_including_whitespace_and_comments().is_ok() {}
         Ok((prelude, Declarations::new()))
     }
 }
 
 fn css_declarations(stylesheet: &str, selector: &str) -> Declarations {
-    let mut input = ParserInput::new(stylesheet);
-    let mut parser = Parser::new(&mut input);
+    let mut parser = Parser::new(stylesheet);
     let mut merged = Declarations::new();
     let mut found = false;
     for rule in StyleSheetParser::new(&mut parser, &mut StylesheetCollector) {
-        let (candidate, declarations) =
-            rule.unwrap_or_else(|(error, source)| panic!("invalid CSS near {source:?}: {error:?}"));
+        let (candidate, declarations) = rule.unwrap_or_else(|(error, source, location)| {
+            panic!("invalid CSS at {location:?} near {source:?}: {error:?}")
+        });
         if candidate == selector {
             found = true;
             merged.extend(declarations);

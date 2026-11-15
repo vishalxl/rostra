@@ -18,7 +18,7 @@ pub enum InitError {
     #[snafu(display("Pkarr Client initialization error"))]
     InitPkarrClient { source: pkarr::errors::BuildError },
     #[snafu(display("Pkarr relay HTTP client initialization error"))]
-    InitPkarrRelayHttpClient { source: reqwest_13::Error },
+    InitPkarrRelayHttpClient { source: reqwest::Error },
     #[snafu(display("Iroh Client initialization error"))]
     InitIrohClient { source: iroh::endpoint::BindError },
     #[snafu(display("Failed to activate"))]
@@ -195,7 +195,8 @@ pub struct StoreEventError {
     /// Short identifier of the event being stored.
     pub event_id: ShortEventId,
     /// Database ingestion failure.
-    pub source: DbError,
+    #[snafu(source(from(DbError, Box::new)))]
+    pub source: Box<DbError>,
 }
 
 /// Result of storing verified event content through the client boundary.

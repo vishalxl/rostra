@@ -37,6 +37,20 @@ fn wrapping_restores_only_authenticated_session_and_account() {
     let identity = BrowserIdentity::from_entropy([7; 32]);
     let generation = "ab".repeat(32);
     let blob = identity.wrap([9; 32], generation.clone(), [3; 24]).unwrap();
+    // Captured with chacha20poly1305 0.10.1 before the dependency migration.
+    assert_eq!(
+        blob.ciphertext,
+        [
+            153, 48, 207, 176, 109, 90, 112, 119, 238, 137, 181, 162, 123, 81, 164, 98, 243, 61,
+            63, 67, 201, 18, 176, 190, 76, 152, 180, 70, 140, 9, 226, 25, 149, 215, 41, 91, 19,
+            184, 105, 133, 39, 102, 113, 242, 238, 77, 133, 59,
+        ]
+    );
+    // English recovery spelling captured with bip39 2.2.2.
+    assert_eq!(
+        identity.recovery_phrase(),
+        "alpha deal scrub asthma idea logic bright thought alpha deal scrub asthma idea logic bright thought alpha deal scrub asthma idea logic bright truly"
+    );
     let restored =
         BrowserIdentity::unwrap([9; 32], identity.id(), &generation, blob.clone()).unwrap();
     assert_eq!(restored.recovery_phrase(), identity.recovery_phrase());

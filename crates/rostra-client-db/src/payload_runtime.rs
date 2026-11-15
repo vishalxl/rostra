@@ -298,8 +298,9 @@ impl PayloadRuntime {
             match self.turn(db, &mut cursor).await? {
                 RuntimeTurn::Continue => tokio::task::yield_now().await,
                 RuntimeTurn::Wait => {
-                    // Minimum reconciliation spacing prevents notification storms
-                    // (including our own after-commit wakes) from spinning.
+                    // Minimum reconciliation spacing prevents notification
+                    // storms (including our own
+                    // after-commit wakes) from spinning.
                     tokio::time::sleep(Duration::from_millis(100)).await;
                     tokio::select! {
                         () = &mut notified => {},
@@ -392,8 +393,9 @@ impl PayloadRuntime {
                         }
                         DemandStep::Continue | DemandStep::Rejected { .. } => continued = true,
                         DemandStep::NotReady => {
-                            // A newer grace deadline can become due after a fixed
-                            // prefix drain. Never reuse that older time as authority.
+                            // A newer grace deadline can become due after a
+                            // fixed prefix drain.
+                            // Never reuse that older time as authority.
                             cursor.ready = Readiness::default();
                         }
                         DemandStep::Idle

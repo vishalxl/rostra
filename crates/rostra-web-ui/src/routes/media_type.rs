@@ -85,7 +85,7 @@ fn is_svg(data: &[u8]) -> bool {
         match reader.read_event_into(&mut buffer) {
             Ok(Event::DocType(_)) | Err(_) => return false,
             Ok(Event::Start(element)) | Ok(Event::Empty(element)) if is_svg_root.is_none() => {
-                is_svg_root = Some(element.local_name().as_ref() == b"svg");
+                is_svg_root = Some(element.local_name().as_ref() == "svg");
             }
             Ok(Event::Eof) => return is_svg_root == Some(true),
             Ok(_) => {}

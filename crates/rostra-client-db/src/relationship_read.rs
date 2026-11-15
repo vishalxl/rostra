@@ -100,8 +100,9 @@ impl Database {
                 break;
             };
             let (key, value) = entry?;
-            // Full identities have fixed 32-byte encodings. Check before decode,
-            // including corrupt keys and malformed keys at prefix boundaries.
+            // Full identities have fixed 32-byte encodings. Check before
+            // decode, including corrupt keys and malformed keys at
+            // prefix boundaries.
             if key.value().len() != 64 {
                 return Err(DbError::RelationshipInvariant);
             }

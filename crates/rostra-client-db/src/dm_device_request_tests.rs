@@ -528,7 +528,8 @@ async fn dm_device_requests_cancellation_does_not_imply_rollback() -> anyhow::Re
     started.await?;
     task.abort();
     release.send(())?;
-    // A synchronous transaction may complete even if its async owner is aborted.
+    // A synchronous transaction may complete even if its async owner is
+    // aborted.
     let _ = task.await;
     let outcome = commit(&db, secret, 1, input).await?;
     assert_eq!(

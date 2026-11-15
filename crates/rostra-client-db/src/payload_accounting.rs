@@ -457,9 +457,10 @@ impl Database {
             if matches!(accounting.stage, AccountingStage::Ready) {
                 Self::validate_hash_tx(tx, hash)?;
             }
-            // Provenance, unlike queue membership, survives a blocked collection.
-            // A final signed-delete/invalid release may complete quota-owned work,
-            // but unrelated legacy garbage must never gain nomination authority.
+            // Provenance, unlike queue membership, survives a blocked
+            // collection. A final signed-delete/invalid release may
+            // complete quota-owned work, but unrelated legacy
+            // garbage must never gain nomination authority.
             if tx
                 .open_table(&crate::content_quota_hashes::TABLE)?
                 .get(&hash)?

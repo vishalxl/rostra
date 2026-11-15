@@ -149,7 +149,8 @@ async fn production_branching_shared_and_absent_parents_consume_bounded_work() {
         .await
         .unwrap();
     assert_eq!(headers.len(), ANCESTOR_PAGE_EVENTS / 2);
-    // Cross-author rows do not satisfy a parent, nor expose their own ancestors.
+    // Cross-author rows do not satisfy a parent, nor expose their own
+    // ancestors.
     let foreign = build_test_event(RostraIdSecretKey::generate(), None).0;
     server.db().try_process_event(&foreign).await.unwrap();
     let (head, _) = build_test_event(secret, foreign.event_id.to_short());
@@ -272,7 +273,8 @@ fn entire_page_requires_valid_signatures_author_identity_and_root_connectivity()
     gap.0[2] = Some(events[1].event.into());
     assert!(gap.verify(secret.id(), root).is_err());
     // All wire header fields are fixed-width; even the maximal page fits the
-    // explicit frame bound. No collection length from the wire allocates memory.
+    // explicit frame bound. No collection length from the wire allocates
+    // memory.
     let full = GetAncestorsResponse([Some(events[0].event.into()); ANCESTOR_PAGE_EVENTS]);
     let encoded = bincode::encode_to_vec(full, rostra_core::bincode::STD_BINCODE_CONFIG).unwrap();
     assert!(encoded.len() < ANCESTOR_PAGE_BYTES as usize);
@@ -423,7 +425,8 @@ async fn wire_peer(
                             .unwrap();
                     }
                     // STOP_SENDING proves that cancellation/oversize rejection
-                    // released the receiving stream, not merely the Rust future.
+                    // released the receiving stream, not merely the Rust
+                    // future.
                     send.stopped().await.unwrap();
                     stopped.add_permits(1);
                 }

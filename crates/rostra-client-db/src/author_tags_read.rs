@@ -80,8 +80,9 @@ impl Database {
         };
         let mut position = None;
         loop {
-            // No lookahead: even unrelated, missing and repeated-tag rows consume
-            // one full reservation before any record is examined.
+            // No lookahead: even unrelated, missing and repeated-tag rows
+            // consume one full reservation before any record is
+            // examined.
             if page.tags.len() == bounds.tags {
                 page.stop = AuthorTagStop::Tags;
                 break;
@@ -104,7 +105,8 @@ impl Database {
             let (key, value) = entry?;
             let row: (Timestamp, ShortEventId) = decode(key.value(), 32)?;
             // The continuation re-encodes this position. A nonminimal varint
-            // could otherwise move its raw seek boundary and silently lose rows.
+            // could otherwise move its raw seek boundary and silently lose
+            // rows.
             if encoded(row)?.as_slice() != key.value() || !value.value().is_empty() {
                 return Err(DbError::AuthorTagInvariant);
             }
@@ -138,8 +140,9 @@ impl Database {
                 page.skipped.unavailable += 1;
                 continue;
             };
-            // A bincode byte-slice wrapper has at most nine prefix bytes. Do not
-            // decode an owned ContentStoreRecord or trust a forged Vec length.
+            // A bincode byte-slice wrapper has at most nine prefix bytes. Do
+            // not decode an owned ContentStoreRecord or trust a
+            // forged Vec length.
             if raw.value().len() > PAYLOAD_BYTES_MAX + 9 {
                 page.skipped.oversized += 1;
                 continue;

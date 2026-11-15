@@ -61,6 +61,7 @@ pub mod multiclient;
 
 pub mod id;
 
+pub mod http;
 mod util;
 
 use std::str::FromStr;

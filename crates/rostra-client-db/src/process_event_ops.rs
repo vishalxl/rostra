@@ -230,7 +230,8 @@ impl Database {
                 })
             }
 
-            // if the event reverted any previously processed content, revert it here
+            // if the event reverted any previously processed content, revert it
+            // here
             if let Some(reverted_content) = reverted_parent_content {
                 let event_id = deleted_parent.expect("Must have the deleted event id");
                 let event = events_tbl

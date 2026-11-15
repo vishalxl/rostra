@@ -70,12 +70,14 @@ pub async fn get_profile_feed_atom(
             .unwrap_or_default();
 
         // Convert timestamp to RFC 3339 format for Atom
-        let updated = timestamp_to_rfc3339(post.ts);
+        let updated: atom_syndication::FixedDateTime = timestamp_to_rfc3339(post.ts)
+            .parse()
+            .expect("formatted timestamp is valid RFC 3339");
 
         let entry = Entry {
             id: format!("rostra:post:{}:{}", post.author, post.event_id),
-            title,
-            updated: updated.clone(),
+            title: title.into(),
+            updated,
             published: Some(updated),
             authors: vec![Person {
                 name: profile.display_name.clone(),
@@ -84,10 +86,14 @@ pub async fn get_profile_feed_atom(
             }],
             links: vec![Link {
                 href: post_url(post.author, post.event_id),
-                rel: Some("alternate".to_string()),
+                rel: "alternate".to_string(),
                 ..Default::default()
             }],
-            content: Some(Content::Html(html_content.0)),
+            content: Some(Content {
+                value: Some(html_content.0),
+                content_type: Some("html".to_string()),
+                ..Default::default()
+            }),
             ..Default::default()
         };
 
@@ -95,20 +101,17 @@ pub async fn get_profile_feed_atom(
     }
 
     // Get most recent update time for the feed
-    let updated = entries
-        .first()
-        .map(|e| e.updated.clone())
-        .unwrap_or_else(|| "1970-01-01T00:00:00Z".to_string());
+    let updated = entries.first().map(|e| e.updated).unwrap_or_default();
 
     let feed = Feed {
         id: format!("rostra:profile:{profile_id}"),
-        title: format!("{} - Rostra", profile.display_name),
+        title: format!("{} - Rostra", profile.display_name).into(),
         updated,
         entries,
         links: vec![Link {
             href: profile_feed_url(profile_id),
-            rel: Some("self".to_string()),
-            mediatype: Some("application/atom+xml".to_string()),
+            rel: "self".to_string(),
+            mime_type: Some("application/atom+xml".to_string()),
             ..Default::default()
         }],
         authors: vec![Person {

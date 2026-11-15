@@ -412,7 +412,8 @@ impl ClientNetworking {
 
     pub async fn connect_ticket(&self, ticket: CompactTicket) -> ConnectResult<Connection> {
         // Note: connect_ticket doesn't use backoff since tickets are typically
-        // provided by users and should be attempted regardless of previous failures
+        // provided by users and should be attempted regardless of previous
+        // failures
         Ok(self
             .endpoint
             .connect(ticket, ROSTRA_P2P_V0_ALPN)

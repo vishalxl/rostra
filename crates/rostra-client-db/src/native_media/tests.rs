@@ -217,8 +217,8 @@ async fn corrupt_storage_cannot_substitute_media_or_force_unbounded_allocation()
     trailing.push(0);
     let mut substituted = original.clone();
     *substituted.last_mut().unwrap() ^= 1;
-    // Huge forged bincode Vec length, too little data: borrowed decode must fail,
-    // not reserve the attacker-declared length.
+    // Huge forged bincode Vec length, too little data: borrowed decode must
+    // fail, not reserve the attacker-declared length.
     let mut forged = vec![253];
     forged.extend_from_slice(&u64::MAX.to_le_bytes());
     for (bytes, expected) in [

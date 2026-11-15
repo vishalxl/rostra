@@ -239,7 +239,8 @@ async fn handle_cmd(opts: Opts) -> CliResult<serde_json::Value> {
             let ui_opts = make_web_opts(opts.global.data_dir(), web_opts);
 
             if !web_opts.skip_xdg_open {
-                // For unix sockets, we can't easily determine a URL to open, so skip xdg-open
+                // For unix sockets, we can't easily determine a URL to open, so
+                // skip xdg-open
                 if let BindAddr::Tcp(addr) = &ui_opts.listen {
                     spawn_open_browser(*addr);
                 }

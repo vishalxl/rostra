@@ -105,8 +105,9 @@ impl MissingEventContentFetcher {
             let author_id = next.author;
             let event_id = next.event_id;
 
-            // Follower membership is durable, mutable routing state. Reload it for
-            // every attempt so a newly learned peer participates in the next retry.
+            // Follower membership is durable, mutable routing state. Reload it
+            // for every attempt so a newly learned peer
+            // participates in the next retry.
             let followers = db.get_followers(author_id).await;
 
             let peers: Vec<RostraId> = followers
@@ -154,7 +155,8 @@ impl MissingEventContentFetcher {
                         error!(target: LOG_TARGET, %err, "Failed to defer payload acquisition");
                         return;
                     }
-                    // Bound even rollback/saturated schedules and self-generated wakes.
+                    // Bound even rollback/saturated schedules and
+                    // self-generated wakes.
                     tokio::time::sleep(Duration::from_millis(100)).await;
                     continue;
                 }

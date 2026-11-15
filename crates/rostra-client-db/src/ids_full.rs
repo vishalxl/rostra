@@ -34,7 +34,7 @@ impl<'txn> Table<'txn> {
                 prefix,
                 existing_id: RostraId::assemble(prefix, existing_rest),
                 incoming_id: id,
-                location: snafu::Location::new(file!(), line!(), column!()),
+                location: snafu::location!(),
             }),
             Some(_) => Ok(()),
             None => {

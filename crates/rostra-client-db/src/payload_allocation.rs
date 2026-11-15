@@ -107,7 +107,8 @@ impl PayloadAllocation {
         {
             return Err(PayloadAdmissionPause::ReservationExpired);
         }
-        // Retain the full covered allocation capacity, even if it exceeds length.
+        // Retain the full covered allocation capacity, even if it exceeds
+        // length.
         let buffer = PayloadBuffer {
             owner: owner.clone(),
             bytes: self.bytes,

@@ -354,7 +354,8 @@ async fn social_post_request_rollback_upgrade_and_admission() -> anyhow::Result<
         Ok(())
     })
     .await?;
-    // Reconfigure this private fixture only: production startup config is fixed.
+    // Reconfigure this private fixture only: production startup config is
+    // fixed.
     let config = PayloadAdmissionConfig::new(PayloadAdmissionLimits {
         database_bytes: NonZeroU64::new(10_000).unwrap(),
         author_bytes: NonZeroU64::new(10_000).unwrap(),

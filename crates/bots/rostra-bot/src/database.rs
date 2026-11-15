@@ -225,7 +225,8 @@ impl BotDatabase {
                 // Remove from new unpublished table
                 unpublished_table.remove(article_id)?;
 
-                // If this is an HN article (numeric ID), also remove from legacy table
+                // If this is an HN article (numeric ID), also remove from
+                // legacy table
                 if let Ok(hn_id) = article_id.parse::<u32>() {
                     hn_unpublished_table.remove(&hn_id)?;
                     hn_published_table.insert(&hn_id, &published_at)?;

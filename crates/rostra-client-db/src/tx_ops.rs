@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 
 use ids::{IdsFollowersRecord, IdsUnfollowedRecord};
 use itertools::Itertools as _;
-use rand::{Rng as _, RngCore as _};
+use rand::{Rng as _, RngExt as _};
 use redb::StorageError;
 use redb_bincode::{ReadableTable, Table};
 use rostra_core::event::{
@@ -98,7 +98,7 @@ impl Database {
             .map(|event| event.value().timestamp())
             .ok_or(DbError::MissingDeletionAttribution {
                 event_id: current_id,
-                location: snafu::Location::new(file!(), line!(), column!()),
+                location: snafu::location!(),
             })?;
 
         Ok(Some(
@@ -240,7 +240,8 @@ impl Database {
                 )
             }
             _ => {
-                // Since nothing was expecting this event yet, it must be a "head".
+                // Since nothing was expecting this event yet, it must be a
+                // "head".
                 events_heads_table.insert(&(author, event_id), &EventsHeadsTableRecord)?;
                 (false, false)
             }
@@ -353,7 +354,8 @@ impl Database {
                     .insert(&(author, parent_id), &EventsMissingRecord { deleted_by })?;
                 missing_parents.push(parent_id);
             }
-            // If the event was considered a "head", it shouldn't as it has a child.
+            // If the event was considered a "head", it shouldn't as it has a
+            // child.
             events_heads_table.remove(&(author, parent_id))?;
         }
 
@@ -400,7 +402,8 @@ impl Database {
                     events_content_missing_table.insert(&(Timestamp::ZERO, event_id), &())?;
                 }
             } else {
-                // Empty content: store it immediately, go straight to "processed"
+                // Empty content: store it immediately, go straight to
+                // "processed"
                 if content_store_table.get(&content_hash)?.is_none() {
                     content_store_table.insert(
                         &content_hash,
@@ -465,8 +468,8 @@ impl Database {
             }
         }
 
-        // No state means content was already processed (came with event or processed
-        // earlier) Return false to skip reprocessing
+        // No state means content was already processed (came with event or
+        // processed earlier) Return false to skip reprocessing
         Ok(false)
     }
 
@@ -484,7 +487,8 @@ impl Database {
     ) -> DbResult<bool> {
         let event_id = event_id.into();
 
-        // Check current state - if already deleted or pruned, handle appropriately
+        // Check current state - if already deleted or pruned, handle
+        // appropriately
         let old_state = events_content_state_table
             .get(&event_id)?
             .map(|g| g.value());

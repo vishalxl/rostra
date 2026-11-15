@@ -229,7 +229,8 @@ impl MultiClient {
                 task_owner
             };
             // Retain completion before construction can start any tasks. The
-            // unique owner aborts on partial-build failure as well as Client drop.
+            // unique owner aborts on partial-build failure as well as Client
+            // drop.
             self.retired.write().await.insert(
                 id,
                 RetiredClient {
@@ -386,8 +387,9 @@ impl MultiClient {
                 }
                 *cursor.lock().unwrap() = next_cursor;
                 if retired.is_empty() {
-                    // Still under load_lock: a new retire cannot miss restarting
-                    // cleanup between this flag reset and task completion.
+                    // Still under load_lock: a new retire cannot miss
+                    // restarting cleanup between this flag
+                    // reset and task completion.
                     running.store(false, Ordering::Release);
                     return;
                 }

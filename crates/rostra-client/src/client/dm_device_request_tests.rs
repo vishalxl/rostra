@@ -37,7 +37,8 @@ async fn dm_device_requests_enforce_authority_before_retries_and_reopen() -> any
                 .await
                 .is_err()
         );
-        // Avoid discovery/worker networking; exercise the real authority predicate.
+        // Avoid discovery/worker networking; exercise the real authority
+        // predicate.
         client.active.store(true, SeqCst);
         let outcome = client
             .mutate_direct_message_device_idempotent(secret, id, &request)

@@ -348,8 +348,9 @@ impl<R: Read> Decoder<R> {
                 // Frame header
                 Marker::SOF(..) => {
                     // Section 4.10
-                    // "An image contains only one frame in the cases of sequential and
-                    //  progressive coding processes; an image contains multiple frames for the
+                    // "An image contains only one frame in the cases of
+                    // sequential and  progressive coding
+                    // processes; an image contains multiple frames for the
                     //  hierarchical mode."
                     if self.frame.is_some() {
                         return Err(Error::Unsupported(UnsupportedFeature::Hierarchical));
@@ -434,21 +435,30 @@ impl<R: Read> Decoder<R> {
                         }
                         pending_marker = marker;
                     } else {
-                        // This was previously buggy, so let's explain the log here a bit. When a
-                        // progressive frame is encoded then the coefficients (DC, AC) of each
-                        // component (=color plane) can be split amongst scans. In particular it can
-                        // happen or at least occurs in the wild that a scan contains coefficient 0
-                        // of all components. If now one but not all
+                        // This was previously buggy, so let's explain the log
+                        // here a bit. When a
+                        // progressive frame is encoded then the coefficients
+                        // (DC, AC) of each
+                        // component (=color plane) can be split amongst scans.
+                        // In particular it can
+                        // happen or at least occurs in the wild that a scan
+                        // contains coefficient 0 of all
+                        // components. If now one but not all
                         // components had all other coefficients
-                        // delivered in previous scans then such a scan contains all components but
-                        // completes only some of them! (This is technically NOT permitted for all
-                        // other coefficients as the standard dictates that scans with coefficients
-                        // other than the 0th must only contain ONE component so we would either
-                        // complete it or not. We may want to detect and error in case more
+                        // delivered in previous scans then such a scan contains
+                        // all components but
+                        // completes only some of them! (This is technically NOT
+                        // permitted for all
+                        // other coefficients as the standard dictates that
+                        // scans with coefficients other
+                        // than the 0th must only contain ONE component so we
+                        // would either complete it or
+                        // not. We may want to detect and error in case more
                         // component are part of a scan than allowed.) What
                         // a weird edge case.
                         //
-                        // But this means we track precisely which components get completed here.
+                        // But this means we track precisely which components
+                        // get completed here.
                         let mut finished = [false; MAX_COMPONENTS];
 
                         if scan.successive_approximation_low == 0 {
@@ -549,11 +559,14 @@ impl<R: Read> Decoder<R> {
                             }
                             AppData::Jfif => {
                                 // From the JFIF spec:
-                                // "The APP0 marker is used to identify a JPEG FIF file.
-                                //     The JPEG FIF APP0 marker is mandatory right after the SOI
+                                // "The APP0 marker is used to identify a JPEG
+                                // FIF file.
+                                //     The JPEG FIF APP0 marker is mandatory
+                                // right after the SOI
                                 // marker." Some JPEGs in the wild
                                 // does not follow this though, so we allow
-                                // JFIF headers anywhere APP0 markers are allowed.
+                                // JFIF headers anywhere APP0 markers are
+                                // allowed.
                                 /*
                                 if previous_marker != Marker::SOI {
                                     return Err(Error::Format("the JFIF APP0 marker must come right after the SOI marker".to_owned()));
@@ -572,8 +585,9 @@ impl<R: Read> Decoder<R> {
                 }
                 // Restart
                 Marker::RST(..) => {
-                    // Some encoders emit a final RST marker after entropy-coded data, which
-                    // decode_scan does not take care of. So if we encounter one, we ignore it.
+                    // Some encoders emit a final RST marker after entropy-coded
+                    // data, which decode_scan does not take
+                    // care of. So if we encounter one, we ignore it.
                     if previous_marker != Marker::SOS {
                         return Err(Error::Format(
                             "RST found outside of entropy-coded data".to_owned(),
@@ -584,8 +598,8 @@ impl<R: Read> Decoder<R> {
                 // Define number of lines
                 Marker::DNL => {
                     // Section B.2.1
-                    // "If a DNL segment (see B.2.5) is present, it shall immediately follow the
-                    // first scan."
+                    // "If a DNL segment (see B.2.5) is present, it shall
+                    // immediately follow the first scan."
                     if previous_marker != Marker::SOS || scans_processed != 1 {
                         return Err(Error::Format(
                             "DNL is only allowed immediately after the first scan".to_owned(),
@@ -654,8 +668,8 @@ impl<R: Read> Decoder<R> {
             ));
         }
 
-        // If we're decoding a progressive jpeg and a component is unfinished, render
-        // what we've got
+        // If we're decoding a progressive jpeg and a component is unfinished,
+        // render what we've got
         if frame.coding_process == CodingProcess::DctProgressive
             && self.coefficients.len() == frame.components.len()
         {
@@ -691,8 +705,9 @@ impl<R: Read> Decoder<R> {
                     (i, row_coefficients)
                 });
 
-                // FIXME: additional potential work stealing opportunities for rayon case if we
-                // also internally can parallelize over components.
+                // FIXME: additional potential work stealing opportunities for
+                // rayon case if we also internally can
+                // parallelize over components.
                 worker.append_rows(&mut tasks)?;
                 planes[i] = worker.get_result(i)?;
             }
@@ -780,23 +795,25 @@ impl<R: Read> Decoder<R> {
 
     fn read_marker(&mut self) -> Result<Marker> {
         loop {
-            // This should be an error as the JPEG spec doesn't allow extraneous data
-            // between marker segments. libjpeg allows this though and there are
-            // images in the wild utilising it, so we are forced to support this
-            // behavior. Sony Ericsson P990i is an example of a device which
+            // This should be an error as the JPEG spec doesn't allow extraneous
+            // data between marker segments. libjpeg allows this
+            // though and there are images in the wild utilising it,
+            // so we are forced to support this behavior. Sony
+            // Ericsson P990i is an example of a device which
             // produce this sort of JPEGs.
             while read_u8(&mut self.reader)? != 0xFF {}
 
             // Section B.1.1.2
-            // All markers are assigned two-byte codes: an X’FF’ byte followed by a
-            // byte which is not equal to 0 or X’FF’ (see Table B.1). Any marker may
-            // optionally be preceded by any number of fill bytes, which are bytes
-            // assigned code X’FF’.
+            // All markers are assigned two-byte codes: an X’FF’ byte followed
+            // by a byte which is not equal to 0 or X’FF’ (see Table
+            // B.1). Any marker may optionally be preceded by any
+            // number of fill bytes, which are bytes assigned code
+            // X’FF’.
             let mut byte = read_u8(&mut self.reader)?;
 
             // Section B.1.1.2
-            // "Any marker may optionally be preceded by any number of fill bytes, which are
-            // bytes assigned code X’FF’."
+            // "Any marker may optionally be preceded by any number of fill
+            // bytes, which are bytes assigned code X’FF’."
             while byte == 0xFF {
                 byte = read_u8(&mut self.reader)?;
             }
@@ -898,8 +915,8 @@ impl<R: Read> Decoder<R> {
         }
 
         // 4.8.2
-        // When reading from the stream, if the data is non-interleaved then an MCU
-        // consists of exactly one block (effectively a 1x1 sample).
+        // When reading from the stream, if the data is non-interleaved then an
+        // MCU consists of exactly one block (effectively a 1x1 sample).
         let (mcu_horizontal_samples, mcu_vertical_samples) = if is_interleaved {
             let horizontal = components
                 .iter()
@@ -984,9 +1001,11 @@ impl<R: Read> Decoder<R> {
                                 &mut self.coefficients[scan.component_indices[i]]
                                     [block_offset..block_offset + 64]
                             } else if finished[i] {
-                                // Because the worker thread operates in batches as if we were
+                                // Because the worker thread operates in batches
+                                // as if we were
                                 // always interleaved, we
-                                // need to distinguish between a single-shot buffer and one that's
+                                // need to distinguish between a single-shot
+                                // buffer and one that's
                                 // currently in process
                                 // (for a non-interleaved) stream
                                 let mcu_batch_current_row = if is_interleaved {
@@ -1041,8 +1060,9 @@ impl<R: Read> Decoder<R> {
             // dequantization and idct.
             for (i, component) in components.iter().enumerate() {
                 if finished[i] {
-                    // In the event of non-interleaved streams, if we're still building the buffer
-                    // out, keep going; don't send it yet. We also need to
+                    // In the event of non-interleaved streams, if we're still
+                    // building the buffer out, keep going;
+                    // don't send it yet. We also need to
                     // ensure we don't skip over the last row(s) of the image.
                     if !is_interleaved
                         && (mcu_y + 1) * 8 < frame.image_size.height
@@ -1056,7 +1076,8 @@ impl<R: Read> Decoder<R> {
                         * 64;
 
                     let row_coefficients = if is_progressive {
-                        // Because non-interleaved streams will have multiple MCU rows concatenated
+                        // Because non-interleaved streams will have multiple
+                        // MCU rows concatenated
                         // together, the row for calculating the offset is
                         // different.
                         let worker_mcu_y = if is_interleaved {
@@ -1077,8 +1098,9 @@ impl<R: Read> Decoder<R> {
                         )
                     };
 
-                    // FIXME: additional potential work stealing opportunities for rayon case if we
-                    // also internally can parallelize over components.
+                    // FIXME: additional potential work stealing opportunities
+                    // for rayon case if we also internally
+                    // can parallelize over components.
                     worker.append_row((i, row_coefficients))?;
                 }
             }
@@ -1363,9 +1385,9 @@ fn compute_image(
         // if the image width is a multiple of the block size,
         // then we don't have to move bytes in the decoded data
         if usize::from(output_size.width) != line_stride {
-            // The first line already starts at index 0, so we need to move only lines
-            // 1..height We move from the top down because all lines are being
-            // moved backwards.
+            // The first line already starts at index 0, so we need to move only
+            // lines 1..height We move from the top down because all
+            // lines are being moved backwards.
             for y in 1..height {
                 let destination_idx = y * width;
                 let source_idx = y * line_stride;

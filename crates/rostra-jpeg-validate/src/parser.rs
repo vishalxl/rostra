@@ -456,8 +456,8 @@ pub fn parse_sos<R: Read>(reader: &mut R, frame: &FrameInfo) -> Result<ScanInfo>
             )));
         }
 
-        // "... the ordering in the scan header shall follow the ordering in the frame
-        // header."
+        // "... the ordering in the scan header shall follow the ordering in the
+        // frame header."
         if component_index < *component_indices.iter().max().unwrap_or(&0) {
             return Err(Error::Format(
                 "the scan component order does not follow the order in the frame header".to_owned(),
@@ -509,9 +509,9 @@ pub fn parse_sos<R: Read>(reader: &mut R, frame: &FrameInfo) -> Result<ScanInfo>
     let successive_approximation_high = byte >> 4;
     let successive_approximation_low = byte & 0x0f;
 
-    // The Differential Pulse-Mode prediction used (similar to png). Only utilized
-    // in Lossless coding. Don't confuse with the JPEG-LS parameter coded using
-    // the same scan info portion.
+    // The Differential Pulse-Mode prediction used (similar to png). Only
+    // utilized in Lossless coding. Don't confuse with the JPEG-LS parameter
+    // coded using the same scan info portion.
     let predictor_selection;
     let point_transform = successive_approximation_low;
 
@@ -547,9 +547,9 @@ pub fn parse_sos<R: Read>(reader: &mut R, frame: &FrameInfo) -> Result<ScanInfo>
         }
 
         // Section G.1.1.1.2
-        // "Each scan which follows the first scan for a given band progressively
-        // improves     the precision of the coefficients by one bit, until full
-        // precision is reached."
+        // "Each scan which follows the first scan for a given band
+        // progressively improves     the precision of the coefficients
+        // by one bit, until full precision is reached."
         if successive_approximation_high != 0
             && successive_approximation_high != successive_approximation_low + 1
         {
@@ -627,13 +627,14 @@ pub fn parse_dqt<R: Read>(reader: &mut R) -> Result<[Option<[u16; 64]>; 4]> {
         let precision = (byte >> 4) as usize;
         let index = (byte & 0x0f) as usize;
 
-        // The combination of 8-bit sample precision and 16-bit quantization tables is
-        // explicitly disallowed by the JPEG spec:
-        //     "An 8-bit DCT-based process shall not use a 16-bit precision quantization
-        // table."     "Pq: Quantization table element precision – Specifies the
-        // precision of the Qk      values. Value 0 indicates 8-bit Qk values;
-        // value 1 indicates 16-bit Qk values. Pq      shall be zero for 8 bit
-        // sample precision P (see B.2.2)." libjpeg allows this behavior though,
+        // The combination of 8-bit sample precision and 16-bit quantization
+        // tables is explicitly disallowed by the JPEG spec:
+        //     "An 8-bit DCT-based process shall not use a 16-bit precision
+        // quantization table."     "Pq: Quantization table element
+        // precision – Specifies the precision of the Qk      values.
+        // Value 0 indicates 8-bit Qk values; value 1 indicates 16-bit
+        // Qk values. Pq      shall be zero for 8 bit sample precision P
+        // (see B.2.2)." libjpeg allows this behavior though,
         // and there are images in the wild using it. So to match libjpeg's
         // behavior we are deviating from the JPEG spec here.
         if precision > 1 {

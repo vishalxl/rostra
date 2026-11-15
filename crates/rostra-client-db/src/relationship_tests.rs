@@ -504,8 +504,9 @@ async fn raw_own(db: &Database, bytes: &[u8]) -> anyhow::Result<()> {
 async fn relationship_encoded_byte_and_tag_element_boundaries() -> anyhow::Result<()> {
     let db = Database::new_in_memory(id(50)).await?;
     insert(&db, id(1), id(50), &record(None, None)).await?;
-    // Record limit applies before any owned String decode. Legacy stored strings
-    // are preserved exactly, not silently normalized or dropped by this reader.
+    // Record limit applies before any owned String decode. Legacy stored
+    // strings are preserved exactly, not silently normalized or dropped by
+    // this reader.
     let overhead = raw_tags(&[""]).len() + 2; // varint string length grows to u16.
     let tag = "X".repeat(RELATIONSHIP_RECORD_BYTES_MAX - overhead);
     let at_limit = raw_tags(&[&tag]);

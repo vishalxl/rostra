@@ -147,13 +147,15 @@ impl HuffmanDecoder {
 
                 // Check for byte stuffing.
                 if next_byte != 0x00 {
-                    // We seem to have reached the end of entropy-coded data and encountered a
-                    // marker. Since we can't put data back into the reader, we have to continue
+                    // We seem to have reached the end of entropy-coded data and
+                    // encountered a marker. Since we can't
+                    // put data back into the reader, we have to continue
                     // reading to identify the marker so we can pass it on.
 
                     // Section B.1.1.2
-                    // "Any marker may optionally be preceded by any number of fill bytes, which are
-                    // bytes assigned code X’FF’."
+                    // "Any marker may optionally be preceded by any number of
+                    // fill bytes, which are bytes assigned
+                    // code X’FF’."
                     while next_byte == 0xFF {
                         next_byte = read_u8(reader)?;
                     }
@@ -247,8 +249,8 @@ impl HuffmanTable {
             }
         }
 
-        // Build a lookup table for small AC coefficients which both decodes the value
-        // and does the equivalent of receive_extend.
+        // Build a lookup table for small AC coefficients which both decodes the
+        // value and does the equivalent of receive_extend.
         let ac_lut = match class {
             HuffmanTableClass::DC => None,
             HuffmanTableClass::AC => {

@@ -84,7 +84,8 @@ impl Default for HnScraper {
 
 impl HnScraper {
     pub fn new() -> Self {
-        let client = Client::builder()
+        let client = rostra_client::http::mozilla_root_client_builder()
+            .expect("Compiled Mozilla certificates are valid")
             .user_agent("rostra-bot/1.0")
             .build()
             .expect("Failed to create HTTP client");
@@ -211,7 +212,8 @@ impl Default for LobstersScraper {
 
 impl LobstersScraper {
     pub fn new() -> Self {
-        let client = Client::builder()
+        let client = rostra_client::http::mozilla_root_client_builder()
+            .expect("Compiled Mozilla certificates are valid")
             .user_agent("rostra-bot/1.0")
             .build()
             .expect("Failed to create HTTP client");
@@ -340,7 +342,8 @@ fn is_leap_year(year: i32) -> bool {
 
 impl AtomScraper {
     pub fn new(feed_url: String) -> Self {
-        let client = Client::builder()
+        let client = rostra_client::http::mozilla_root_client_builder()
+            .expect("Compiled Mozilla certificates are valid")
             .user_agent("rostra-bot/1.0")
             .build()
             .expect("Failed to create HTTP client");
@@ -413,8 +416,8 @@ impl AtomScraper {
         // First, try to find a link with rel="alternate" or no rel (default is
         // alternate)
         for link in links {
-            match link.rel.as_deref() {
-                Some("alternate") | None => return Some(link.href.clone()),
+            match link.rel.as_str() {
+                "alternate" | "" => return Some(link.href.clone()),
                 _ => {}
             }
         }
@@ -454,7 +457,7 @@ impl AtomScraper {
         let feed_link = feed
             .links
             .iter()
-            .find(|l| l.rel.as_deref() == Some("alternate") || l.rel.is_none())
+            .find(|l| l.rel == "alternate" || l.rel.is_empty())
             .or_else(|| feed.links.first())
             .map(|l| l.href.clone());
         let feed_subtitle = feed.subtitle.as_ref().map(|s| s.to_string());
@@ -466,7 +469,8 @@ impl AtomScraper {
 
             let url = Self::extract_url(entry);
 
-            // Use the URL as source_url since Atom feeds don't have separate comment pages
+            // Use the URL as source_url since Atom feeds don't have separate
+            // comment pages
             let source_url = url.clone().unwrap_or_else(|| self.feed_url.clone());
 
             let author = entry
@@ -476,12 +480,13 @@ impl AtomScraper {
                 .unwrap_or_else(|| "unknown".to_string());
 
             // Extract publication date (prefer published, fall back to updated)
-            // Atom dates are ISO 8601 / RFC 3339 format, e.g. "2024-01-15T10:30:00Z"
+            // Atom dates are ISO 8601 / RFC 3339 format, e.g.
+            // "2024-01-15T10:30:00Z"
             let published_at = entry
                 .published
                 .as_ref()
                 .or(Some(&entry.updated))
-                .and_then(|date_str| Self::parse_rfc3339_date(date_str));
+                .and_then(|date| Self::parse_rfc3339_date(&date.to_rfc3339()));
 
             let article = Article {
                 id: self.create_article_id(entry_id),

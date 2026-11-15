@@ -150,7 +150,8 @@ pub async fn post_unlock(
     if let Some(session_token) = SessionToken::from_session(&session) {
         state.set_session_secret(session_token, secret_key_opt);
 
-        // 4. Opportunistically clean up secrets for expired sessions (neighbors only)
+        // 4. Opportunistically clean up secrets for expired sessions (neighbors
+        //    only)
         state.gc_secrets(session_token).await;
     }
 

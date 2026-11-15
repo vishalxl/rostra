@@ -62,8 +62,8 @@ pub async fn get_shoutbox(
     // Reverse to get oldest first (chronological order for chat display)
     posts.reverse();
 
-    // If this is the first page (no pagination), save the latest cursor as "last
-    // seen"
+    // If this is the first page (no pagination), save the latest cursor as
+    // "last seen"
     if pagination.is_none() {
         if let Some(cursor) = client_ref
             .db()
@@ -74,8 +74,8 @@ pub async fn get_shoutbox(
         }
     }
 
-    // For AJAX requests loading older messages, return just the posts and load-more
-    // link
+    // For AJAX requests loading older messages, return just the posts and
+    // load-more link
     if is_ajax && is_loading_older {
         return Ok(Maud(html! {
             // Load more link (goes at top, will be replaced)
@@ -113,8 +113,8 @@ pub async fn get_shoutbox(
         }));
     }
 
-    // WebSocket URL for live updates (start with 0 counts, shoutbox is current page
-    // so 0)
+    // WebSocket URL for live updates (start with 0 counts, shoutbox is current
+    // page so 0)
     let messages = super::messages::unread_count(&state, &session).await;
     let ws_url = format!(
         "websocket('/updates?followees=0&network=0&notifications=0&shoutbox=0&messages={messages}&on_shoutbox=true')"

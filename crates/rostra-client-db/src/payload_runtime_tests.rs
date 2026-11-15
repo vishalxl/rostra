@@ -1060,8 +1060,9 @@ async fn runtime_reservations_trigger_pressure_and_cancellation_stops_low_water(
     else {
         panic!("fixture reservation");
     };
-    // Test-only replacement creates startup over-cap usage including an existing
-    // reservation. Production exposes no configuration replacement API.
+    // Test-only replacement creates startup over-cap usage including an
+    // existing reservation. Production exposes no configuration replacement
+    // API.
     install(&mut db, bytes * 10 + bytes / 2, 10000, 1, bytes).await?;
     let mut cursor = RuntimeCursor::default();
     for _ in 0..1000 {

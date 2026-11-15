@@ -122,11 +122,13 @@ async fn run_one_cycle_with(
             Ok(articles) => {
                 info!(target: LOG_TARGET, count = articles.len(), "Scraped articles from source");
 
-                // Filter articles by age and per-source score, then add to database
+                // Filter articles by age and per-source score, then add to
+                // database
                 let now = Timestamp::now();
                 let mut added_count = 0;
                 for article in articles {
-                    // Skip articles older than ~1 month (when publication date is known)
+                    // Skip articles older than ~1 month (when publication date
+                    // is known)
                     if let Some(published_at) = article.published_at {
                         if MAX_ARTICLE_AGE_SECS < now.secs_since(published_at) {
                             debug!(
@@ -199,8 +201,10 @@ async fn run_one_cycle_with(
                     let result = publisher.publish_article(article).await;
                     match result {
                         Ok(()) => {
-                            // Publication and acknowledgement remain separate commits. A
-                            // cancellation between them can still replay the article.
+                            // Publication and acknowledgement remain separate
+                            // commits. A
+                            // cancellation between them can still replay the
+                            // article.
                             let published_at = Timestamp::from(
                                 SystemTime::now()
                                     .duration_since(UNIX_EPOCH)

@@ -294,7 +294,8 @@ impl HolderHints {
             }
             if holders.len() == MAX_HOLDERS {
                 // A new authenticated source must not be excluded by two stale
-                // or poisoned observations. Prefer replacing the most penalized.
+                // or poisoned observations. Prefer replacing the most
+                // penalized.
                 let replace = holders
                     .iter()
                     .enumerate()

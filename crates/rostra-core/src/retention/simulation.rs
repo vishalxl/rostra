@@ -103,8 +103,8 @@ pub fn simulate(
         .collect();
     let mut evicted = Vec::new();
     let mut removed = BTreeSet::new();
-    // A global sorted scan is also sorted within every author, without depending
-    // on author iteration order.
+    // A global sorted scan is also sorted within every author, without
+    // depending on author iteration order.
     for (_, candidate) in &ranked {
         let bytes = usage.get_mut(&candidate.author).expect("Author counted");
         if triggered_authors.contains(&candidate.author) && *bytes > u128::from(author_budget.low) {

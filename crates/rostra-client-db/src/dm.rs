@@ -400,7 +400,8 @@ impl Database {
                 }
             }
             // A future newest key pauses generation after backward correction.
-            // Expiry is never extended and deleted keys are never reconstructed.
+            // Expiry is never extended and deleted keys are never
+            // reconstructed.
             let public = match newest {
                 Some(public) if now < public.send_until => public,
                 _ => {

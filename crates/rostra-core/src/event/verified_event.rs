@@ -133,7 +133,8 @@ impl VerifiedEventContent {
                 return ContentMismatchSnafu.fail();
             }
         } else {
-            // No content provided — only valid for events with content_len == 0.
+            // No content provided — only valid for events with content_len ==
+            // 0.
             if event.content_len() != 0 {
                 return ContentMismatchSnafu.fail();
             }

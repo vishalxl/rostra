@@ -157,8 +157,8 @@ impl FromRequestParts<Arc<UiState>> for UserSession {
                 }
 
                 // Get the session token from tower-sessions ID.
-                // This should always be available since the session was saved when user logged
-                // in.
+                // This should always be available since the session was saved
+                // when user logged in.
                 let session_token = SessionToken::from_session(&session).ok_or_else(|| {
                     InternalServerSnafu {
                         msg: "session has no ID",
@@ -174,8 +174,9 @@ impl FromRequestParts<Arc<UiState>> for UserSession {
             }
             Ok(None) => {
                 if let Some(default_id) = state.default_profile {
-                    // Load the client for the default profile in read-only mode.
-                    // No secret is stored since this is read-only.
+                    // Load the client for the default profile in read-only
+                    // mode. No secret is stored since this
+                    // is read-only.
                     state.load_client(default_id).await.map_err(|_e| {
                         InternalServerSnafu {
                             msg: "Failed to load default profile",
@@ -253,7 +254,8 @@ impl FromRequestParts<Arc<UiState>> for OptionalUserSession {
 
         match data_result {
             Ok(Some(data)) => {
-                // Try to get session token - if not available, treat as no session
+                // Try to get session token - if not available, treat as no
+                // session
                 let session_token = SessionToken::from_session(&session);
                 match session_token {
                     Some(token) => Ok(OptionalUserSession(Some(UserSession {

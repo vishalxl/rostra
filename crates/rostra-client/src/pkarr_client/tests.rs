@@ -9,7 +9,8 @@ fn unavailable_relay_builder(url: &str) -> pkarr::ClientBuilder {
     let mut builder = pkarr::Client::builder();
     builder
         .no_default_network()
-        .request_timeout(Duration::from_secs(1))
+        .dht_request_timeout(Duration::from_secs(1))
+        .relay_request_timeout(Duration::from_secs(1))
         .relays(&[url])
         .unwrap()
         .reqwest_client(mozilla_root_http_client().unwrap());

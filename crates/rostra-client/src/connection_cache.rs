@@ -268,8 +268,10 @@ impl ConnectionCache {
                                 hint.timeout().min(cache.peer_operation_deadline),
                                 async {
                                     let conn = cache.connect_holder(networking, hint).await?;
-                                    // Holder connections are short-lived, not capability-cached.
-                                    // Keep their existing single-header path rather than probing
+                                    // Holder connections are short-lived, not
+                                    // capability-cached.
+                                    // Keep their existing single-header path
+                                    // rather than probing
                                     // an old holder again for every generation.
                                     fetch_headers(&conn, author_id, event_id, false)
                                         .await

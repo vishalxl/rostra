@@ -24,7 +24,7 @@ bincode = { workspace = true }
 clap = { workspace = true }
 futures = { workspace = true }
 reqwest = { workspace = true, features = [
-  "rustls-tls",
+  "rustls",
 ], default-features = false }
 rostra-client = { workspace = true }
 rostra-client-db = { workspace = true }

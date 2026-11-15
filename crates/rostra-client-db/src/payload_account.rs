@@ -189,8 +189,9 @@ impl Database {
         }
         let owner = Arc::new(());
         state.database_owner = Arc::downgrade(&owner);
-        // Logical leases belong to the previous database attachment. Provisional
-        // and outstanding buffer bytes remain charged until their owners drop.
+        // Logical leases belong to the previous database attachment.
+        // Provisional and outstanding buffer bytes remain charged until
+        // their owners drop.
         account.ledger.invalidate_pressure();
         state.events.clear();
         demands.clear();

@@ -142,10 +142,13 @@ impl<R: Read> Decoder<R> {
                     for (i, _component) in components.iter().enumerate() {
                         let diff = differences[i][mcu_y * width + mcu_x];
 
-                        // The following lines could be further optimized, e.g. moving the checks
-                        // and updates of the previous values into the prediction function or
-                        // iterating such that diagonals with mcu_x + mcu_y = const are computed at
-                        // the same time to exploit independent predictions in this case
+                        // The following lines could be further optimized, e.g.
+                        // moving the checks and updates
+                        // of the previous values into the prediction function
+                        // or iterating such that
+                        // diagonals with mcu_x + mcu_y = const are computed at
+                        // the same time to exploit independent predictions in
+                        // this case
                         if mcu_x > 0 {
                             ra[i] = results[i][mcu_y * frame.image_size.width as usize + mcu_x - 1];
                         }

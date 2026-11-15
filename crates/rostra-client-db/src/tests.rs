@@ -253,8 +253,8 @@ async fn test_store_deleted_event() -> BoxedErrorResult<()> {
         //   deleted-when-missing
         // - When event_b arrives:
         //   - event_b gets Deleted { deleted_by: d } (from missing marker)
-        //   - event_b also deletes event_a; canonical timestamp/ID precedence selects
-        //     between b and c
+        //   - event_b also deletes event_a; canonical timestamp/ID precedence
+        //     selects between b and c
         for (event, expected_states) in [
             (event_a, [Some(None), None, None, None]),
             (
@@ -463,7 +463,8 @@ async fn test_content_reference_counting() -> BoxedErrorResult<()> {
             "Count should be 1 after first increment"
         );
 
-        // Insert second content reference (simulating another event with same content)
+        // Insert second content reference (simulating another event with same
+        // content)
         Database::increment_content_rc_tx(test_content_hash, &mut content_rc_table)?;
         let count_after_second = Database::get_content_rc_tx(test_content_hash, &content_rc_table)?;
         assert_eq!(
@@ -582,7 +583,8 @@ async fn test_event_arrives_before_content() -> BoxedErrorResult<()> {
             "content_len=0 event should have no content state entry"
         );
 
-        // Verify: RC should be 1 (incremented for content_len=0 non-deleted events)
+        // Verify: RC should be 1 (incremented for content_len=0 non-deleted
+        // events)
         let rc = Database::get_content_rc_tx(content_hash, &content_rc_table)?;
         assert_eq!(rc, 1, "RC should be 1 — incremented for content_len=0");
 
@@ -686,7 +688,8 @@ async fn test_content_exists_when_event_arrives() -> BoxedErrorResult<()> {
             "content_len=0 event should have no content state entry"
         );
 
-        // Verify: RC should be 1 (incremented for content_len=0 non-deleted events)
+        // Verify: RC should be 1 (incremented for content_len=0 non-deleted
+        // events)
         let rc = Database::get_content_rc_tx(content_hash, &content_rc_table)?;
         assert_eq!(rc, 1, "RC should be 1 — incremented for content_len=0");
 
@@ -1039,11 +1042,11 @@ async fn test_delete_event_arrives_before_target() -> BoxedErrorResult<()> {
 
     // Event E: DELETE event but referencing F via parent_prev (not parent_aux)
     // Note: delete() sets parent_aux, so we need to manually construct this
-    // Actually, looking at the builder, delete() sets BOTH the flag AND parent_aux
-    // So we can't have a delete event with missing parent_prev but existing
-    // parent_aux Let's test with: delete event B targeting A, and verify A is
-    // marked deleted And: event C with parent_aux D (non-delete), verify D is
-    // NOT marked deleted
+    // Actually, looking at the builder, delete() sets BOTH the flag AND
+    // parent_aux So we can't have a delete event with missing parent_prev
+    // but existing parent_aux Let's test with: delete event B targeting A,
+    // and verify A is marked deleted And: event C with parent_aux D
+    // (non-delete), verify D is NOT marked deleted
 
     db.write_with(|tx| {
         let mut ids_full_tbl = ids_full::Table::open(tx)?;
@@ -1245,7 +1248,8 @@ async fn test_follow_unfollow_timestamp_ordering() -> BoxedErrorResult<()> {
         assert!(result, "Unfollow with newer timestamp should succeed");
 
         // Now there's an unfollowed record at ts_300
-        // Try to follow with timestamp older than unfollowed - should be rejected
+        // Try to follow with timestamp older than unfollowed - should be
+        // rejected
         let follow_content2 = content_kind::Follow {
             followee,
             persona: None,
@@ -1380,9 +1384,10 @@ async fn test_get_random_self_event_fallback_paths() -> BoxedErrorResult<()> {
         // Insert the single event
         events_self_table.insert(&event_short, &())?;
 
-        // Run many iterations to ensure both random branches and fallback paths are
-        // exercised. With a single event and random pivot, sometimes the
-        // primary direction won't find it and the fallback will be used.
+        // Run many iterations to ensure both random branches and fallback paths
+        // are exercised. With a single event and random pivot,
+        // sometimes the primary direction won't find it and the
+        // fallback will be used.
         for _ in 0..100 {
             let result = Database::get_random_self_event(&events_self_table)?;
             assert_eq!(
@@ -1395,8 +1400,9 @@ async fn test_get_random_self_event_fallback_paths() -> BoxedErrorResult<()> {
         // Test with extreme event IDs to ensure both primary paths work
         events_self_table.remove(&event_short)?;
 
-        // Event near the start of the ID space (will be found by before_pivot primary)
-        // Using from_bytes with a very low value (just above ZERO to avoid edge case)
+        // Event near the start of the ID space (will be found by before_pivot
+        // primary) Using from_bytes with a very low value (just above
+        // ZERO to avoid edge case)
         let low_event_id =
             ShortEventId::from_bytes([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
         events_self_table.insert(&low_event_id, &())?;
@@ -1412,7 +1418,8 @@ async fn test_get_random_self_event_fallback_paths() -> BoxedErrorResult<()> {
 
         events_self_table.remove(&low_event_id)?;
 
-        // Event near the end of the ID space (will be found by after_pivot primary)
+        // Event near the end of the ID space (will be found by after_pivot
+        // primary)
         let high_event_id = ShortEventId::from_bytes([
             0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
             0xFF, 0xFE,
@@ -2138,7 +2145,8 @@ async fn test_empty_content_event_skips_missing_state() -> BoxedErrorResult<()> 
             "Empty-content event should have no content state, got {state:?}"
         );
 
-        // RC entry incremented (new behavior: content_len=0 events get RC tracking)
+        // RC entry incremented (new behavior: content_len=0 events get RC
+        // tracking)
         let rc = Database::get_content_rc_tx(content_hash, &content_rc_table)?;
         assert_eq!(rc, 1, "Empty-content event should increment RC");
 
@@ -2149,8 +2157,8 @@ async fn test_empty_content_event_skips_missing_state() -> BoxedErrorResult<()> 
             "Empty-content event should not be in events_content_missing"
         );
 
-        // Data usage: metadata and payload tracked (new behavior: content_len=0 events
-        // tracked as payload)
+        // Data usage: metadata and payload tracked (new behavior: content_len=0
+        // events tracked as payload)
         let usage = Database::get_data_usage_tx(author, &ids_data_usage_table)?;
         assert_eq!(usage.current_metadata_num, 1, "Should have 1 event");
         assert_eq!(usage.missing_payload_num, 0, "No missing payloads");
@@ -2314,7 +2322,8 @@ async fn test_data_usage_payload_deletion() -> BoxedErrorResult<()> {
         assert_eq!(usage.deleted_payload_size, content_len);
         assert_eq!(usage.deleted_payload_num, 1);
 
-        // Total includes both: original post + delete event (content_len=0 now tracked)
+        // Total includes both: original post + delete event (content_len=0 now
+        // tracked)
         assert_eq!(usage.total_content_size, content_len);
         assert_eq!(usage.total_payload_num, 2, "Original + delete event");
 
@@ -2379,7 +2388,8 @@ async fn test_data_usage_missing_payload_deletion() -> BoxedErrorResult<()> {
         assert_eq!(usage.current_content_size, 0);
         assert_eq!(usage.current_payload_num, 1, "Delete event payload tracked");
 
-        // Total includes both: original post + delete event (content_len=0 now tracked)
+        // Total includes both: original post + delete event (content_len=0 now
+        // tracked)
         assert_eq!(usage.total_content_size, content_len);
         assert_eq!(usage.total_payload_num, 2, "Original + delete event");
 
@@ -2643,7 +2653,8 @@ async fn test_data_usage_invalid_payload_deletion() -> BoxedErrorResult<()> {
         assert_eq!(usage.current_content_size, 0);
         assert_eq!(usage.current_payload_num, 1, "Delete event payload tracked");
 
-        // Total includes both: original post + delete event (content_len=0 now tracked)
+        // Total includes both: original post + delete event (content_len=0 now
+        // tracked)
         assert_eq!(usage.total_content_size, content_len);
         assert_eq!(usage.total_payload_num, 2, "Original + delete event");
 
@@ -2713,7 +2724,8 @@ async fn test_follow_unfollow_refollow_flow() -> BoxedErrorResult<()> {
     let unfollow_time = base_time + time::Duration::seconds(1);
     let refollow_time = base_time + time::Duration::seconds(2);
 
-    // Step 1: User A follows User B (Follow All except none = follow all personas)
+    // Step 1: User A follows User B (Follow All except none = follow all
+    // personas)
     let (follow_event_1, follow_content_1) = make_follow_event(
         user_a_secret,
         user_b,
@@ -3032,8 +3044,8 @@ async fn test_social_posts_by_received_at_pagination() -> BoxedErrorResult<()> {
         "Third post should be post_b1 (oldest)"
     );
 
-    // Test paginate_social_posts_by_received_at (forward) - should return posts in
-    // received order
+    // Test paginate_social_posts_by_received_at (forward) - should return posts
+    // in received order
     let (posts_fwd, _cursor) = db
         .paginate_social_posts_by_received_at(None, 10, |_| true)
         .await;
@@ -3153,7 +3165,8 @@ async fn test_total_migration() -> BoxedErrorResult<()> {
         };
         expected_follow_event_id = follow_event.event_id.to_short();
 
-        // Create a follow event (user_b follows user_a) - to test "who follows me"
+        // Create a follow event (user_b follows user_a) - to test "who follows
+        // me"
         let reverse_follow_content = content_kind::Follow {
             followee: user_a,
             persona: None,
@@ -4211,7 +4224,8 @@ async fn test_self_mention_detection() -> BoxedErrorResult<()> {
         build_social_post_event(user_a_secret, None, "My own post", None);
     let post_self_id = post_self.event_id;
 
-    // Post 4: User A posts mentioning themselves (self-mention, should not trigger)
+    // Post 4: User A posts mentioning themselves (self-mention, should not
+    // trigger)
     let self_mention_content = format!("I am <rostra:{user_a}>!");
     let (post_self_mention, post_self_mention_content) = build_social_post_event(
         user_a_secret,
@@ -5681,8 +5695,8 @@ async fn test_wants_content_basic() -> BoxedErrorResult<()> {
     let (_, process_state) = db.process_event(&event).await;
     info!(?process_state, "Event processed");
 
-    // For a new event, wants_content should return true (ProcessEventState::New ->
-    // Wants)
+    // For a new event, wants_content should return true (ProcessEventState::New
+    // -> Wants)
     assert!(
         db.wants_content(event_id, ProcessEventState::New).await,
         "wants_content should return true for ProcessEventState::New"
@@ -5792,8 +5806,8 @@ async fn test_wants_content_for_missing_content() -> BoxedErrorResult<()> {
     };
     let event_id = event.event_id.to_short();
 
-    // Process event only (not content) - simulating receiving event header but not
-    // content
+    // Process event only (not content) - simulating receiving event header but
+    // not content
     db.process_event(&event).await;
 
     // Multiple checks should all return true since content is still missing

@@ -4,14 +4,15 @@ use std::arch::wasm32::*;
 #[cfg(target_arch = "wasm32")]
 #[target_feature(enable = "simd128")]
 fn idct8(data: &mut [v128; 8]) {
-    // The fixed-point constants here are obtained by taking the fractional part of
-    // the constants from the non-SIMD implementation and scaling them up by
-    // 1<<15. This is because i16x8_q15mulr_sat(a, b) is effectively equivalent
-    // to (a*b)>>15 (except for possibly some slight differences in rounding).
+    // The fixed-point constants here are obtained by taking the fractional part
+    // of the constants from the non-SIMD implementation and scaling them up
+    // by 1<<15. This is because i16x8_q15mulr_sat(a, b) is effectively
+    // equivalent to (a*b)>>15 (except for possibly some slight differences
+    // in rounding).
 
-    // The code here is effectively equivalent to the calls to "kernel" in idct.rs,
-    // except that it doesn't apply any further scaling and fixed point
-    // constants have a different precision.
+    // The code here is effectively equivalent to the calls to "kernel" in
+    // idct.rs, except that it doesn't apply any further scaling and fixed
+    // point constants have a different precision.
 
     let p2 = data[2];
     let p3 = data[6];
@@ -86,10 +87,10 @@ fn idct8(data: &mut [v128; 8]) {
 #[target_feature(enable = "simd128")]
 fn transpose8(data: &mut [v128; 8]) {
     // Transpose a 8x8 matrix with a sequence of interleaving operations.
-    // Naming: dABl contains elements from the *l*ower halves of vectors A and B,
-    // interleaved, i.e. A0 B0 A1 B1 ...
-    // dABCDll contains elements from the lower quarter (ll) of vectors A, B, C, D,
-    // interleaved - A0 B0 C0 D0 A1 B1 C1 D1 ...
+    // Naming: dABl contains elements from the *l*ower halves of vectors A and
+    // B, interleaved, i.e. A0 B0 A1 B1 ...
+    // dABCDll contains elements from the lower quarter (ll) of vectors A, B, C,
+    // D, interleaved - A0 B0 C0 D0 A1 B1 C1 D1 ...
     let d01l = i16x8_shuffle::<0, 8, 1, 9, 2, 10, 3, 11>(data[0], data[1]);
     let d23l = i16x8_shuffle::<0, 8, 1, 9, 2, 10, 3, 11>(data[2], data[3]);
     let d45l = i16x8_shuffle::<0, 8, 1, 9, 2, 10, 3, 11>(data[4], data[5]);
@@ -99,7 +100,8 @@ fn transpose8(data: &mut [v128; 8]) {
     let d45h = i16x8_shuffle::<4, 12, 5, 13, 6, 14, 7, 15>(data[4], data[5]);
     let d67h = i16x8_shuffle::<4, 12, 5, 13, 6, 14, 7, 15>(data[6], data[7]);
 
-    // Operating on 32-bits will interleave *consecutive pairs* of 16-bit integers.
+    // Operating on 32-bits will interleave *consecutive pairs* of 16-bit
+    // integers.
     let d0123ll = i32x4_shuffle::<0, 4, 1, 5>(d01l, d23l);
     let d0123lh = i32x4_shuffle::<2, 6, 3, 7>(d01l, d23l);
     let d4567ll = i32x4_shuffle::<0, 4, 1, 5>(d45l, d67l);
@@ -165,19 +167,21 @@ pub fn dequantize_and_idct_block_8x8(
     transpose8(&mut data);
 
     for i in 0..8 {
-        // The two passes of the IDCT algorithm give us a factor of 8, so the shift here
-        // is increased by 3.
-        // As values will be stored in a u8, they need to be 128-centered and not
-        // 0-centered. We add 128 with the appropriate shift for that purpose.
+        // The two passes of the IDCT algorithm give us a factor of 8, so the
+        // shift here is increased by 3.
+        // As values will be stored in a u8, they need to be 128-centered and
+        // not 0-centered. We add 128 with the appropriate shift for
+        // that purpose.
         const OFFSET: i16 = 128 << (SHIFT + 3);
-        // We want rounding right shift, so we should add (1/2) << (SHIFT+3) before
-        // shifting.
+        // We want rounding right shift, so we should add (1/2) << (SHIFT+3)
+        // before shifting.
         const ROUNDING_BIAS: i16 = (1 << (SHIFT + 3)) >> 1;
 
         let data_with_offset = i16x8_add_sat(data[i], i16x8_splat(OFFSET + ROUNDING_BIAS));
 
         // SAFETY: the assert at the start of this function ensures
-        // `output_linestride * i + 7` < output.len(), so all accesses are in-bounds.
+        // `output_linestride * i + 7` < output.len(), so all accesses are
+        // in-bounds.
         unsafe {
             v128_store64_lane::<0>(
                 u8x16_narrow_i16x8(i16x8_shr(data_with_offset, SHIFT + 3), i16x8_splat(0)),
@@ -209,8 +213,9 @@ pub fn color_convert_line_ycbcr(
         let y: v128;
         let cb: v128;
         let cr: v128;
-        // SAFETY: i is at most `num / 8 - 8`, so the highest v128_load64_zero reads
-        // from [num - 8, num). The above asserts ensure this is in-bounds.
+        // SAFETY: i is at most `num / 8 - 8`, so the highest v128_load64_zero
+        // reads from [num - 8, num). The above asserts ensure this is
+        // in-bounds.
         unsafe {
             y = v128_load64_zero(y_slice.as_ptr().wrapping_add(i * 8) as *const _);
             cb = v128_load64_zero(cb_slice.as_ptr().wrapping_add(i * 8) as *const _);
@@ -288,8 +293,8 @@ pub fn color_convert_line_ycbcr(
             0,
         >(rg_lanes, b); // --
 
-        // SAFETY: i is at most `output.len() / 24 - 1` so the highest possible write is
-        // to `output.len() - 1`.
+        // SAFETY: i is at most `output.len() / 24 - 1` so the highest possible
+        // write is to `output.len() - 1`.
         unsafe {
             v128_store(output.as_mut_ptr().wrapping_add(24 * i) as *mut _, rgb_low);
             v128_store64_lane::<0>(

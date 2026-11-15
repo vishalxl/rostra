@@ -196,7 +196,7 @@ fn png_metadata(data: &[u8], canonical: bool) -> Result<(), StaticMediaError> {
                     0 | 2 => {
                         let expected = if color == 0 { 2 } else { 6 };
                         len == expected
-                            && body.chunks_exact(2).all(|sample| {
+                            && body.as_chunks::<2>().0.iter().all(|sample| {
                                 u32::from(u16::from_be_bytes([sample[0], sample[1]]))
                                     < (1u32 << depth)
                             })

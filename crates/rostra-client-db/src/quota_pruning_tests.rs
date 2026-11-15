@@ -719,7 +719,8 @@ async fn quota_recovery_reopen_replay_interleaving_and_rollback() -> anyhow::Res
     }
     {
         let db = Database::open(&path, local).await?;
-        // Release the surviving reference while recovery is only partially done.
+        // Release the surviving reference while recovery is only partially
+        // done.
         delete(&db, author, &second).await?;
         recover(&db).await?;
         let result = db.collect_quota_payload_garbage(limit(10)).await?;

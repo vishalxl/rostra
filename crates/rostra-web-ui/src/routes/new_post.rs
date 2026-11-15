@@ -184,7 +184,8 @@ pub async fn post_new_post(
         }));
     }
 
-    // If this is an inline reply, insert the new reply after the added placeholder
+    // If this is an inline reply, insert the new reply after the added
+    // placeholder
     if let (Some(post_thread_id), Some(reply_to)) = (form.post_thread_id, form.reply_to) {
         let reply_to_id = reply_to.event_id().to_short();
         let form_id = post_inline_reply_form_html_id(post_thread_id, reply_to_id);
@@ -236,8 +237,8 @@ pub async fn post_new_post(
     }
 
     // Standard new post handling
-    // Clear the form content after posting (clear_content = true clears persisted
-    // draft)
+    // Clear the form content after posting (clear_content = true clears
+    // persisted draft)
     let clean_form = if form.news {
         UiState::news_post_form_inner(state.ro_mode(&session), Some(client_ref.rostra_id()), true)
     } else {

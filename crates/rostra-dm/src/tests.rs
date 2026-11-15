@@ -158,7 +158,8 @@ fn local_epochs_keep_assigned_deadlines_and_reject_expired_trials() {
         restored.identity(restored.public().decrypt_until),
         Err(Error::Unreadable)
     ));
-    // Backward wall-clock correction does not edit or extend assigned deadlines.
+    // Backward wall-clock correction does not edit or extend assigned
+    // deadlines.
     assert!(restored.identity(999).is_ok());
     assert!(restored.public() == first.public());
     assert!(crate::LocalEpoch::generate(u64::MAX).is_err());
@@ -460,7 +461,7 @@ fn authenticated_header_reordering_and_payload_truncation_are_rejected() {
 
 #[test]
 fn arbitrary_bounded_frames_do_not_panic() {
-    use rand::RngCore as _;
+    use rand::Rng as _;
     let mut rng = rand::rng();
     for _ in 0..500 {
         let mut bytes = vec![0; FRAME_OVERHEAD + 1024];

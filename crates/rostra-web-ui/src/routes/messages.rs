@@ -1,5 +1,6 @@
 //! HTML-first private-message workflows with session-only access.
 
+mod error;
 mod session;
 mod settings;
 #[cfg(test)]
@@ -14,6 +15,7 @@ use rostra_core::ShortEventId;
 use rostra_core::id::{RostraId, ToShort as _};
 use serde::Deserialize;
 
+use self::error::MessageError;
 use self::session::MessageSession;
 pub(super) use self::settings::{get_retirement, get_settings, post_settings};
 use super::url::{RostraPathId, profile_url, redirect_to_canonical};
@@ -22,7 +24,7 @@ use crate::layout::{PageResources, render_app_navbar, render_html_body};
 use crate::util::extractors::AjaxRequest;
 use crate::{SharedState, UiState};
 
-type MessageResult = Result<Response, Response>;
+type MessageResult = Result<Response, MessageError>;
 
 const THREAD_PAGE_SIZE: usize = 100;
 
@@ -218,7 +220,7 @@ async fn conversation_panel_data(
     db: &rostra_client_db::Database,
     session: &MessageSession,
     entries: &[rostra_client_db::dm::HistoryEntry],
-) -> Result<ConversationPanel, Response> {
+) -> Result<ConversationPanel, MessageError> {
     let unread = db
         .dm_count_unread(session.read_key(), None, 99)
         .await
@@ -445,7 +447,7 @@ pub(super) async fn open_conversation(
 async fn resolve_peer(
     path: RostraPathId,
     db: &rostra_client_db::Database,
-) -> Result<RostraId, Response> {
+) -> Result<RostraId, MessageError> {
     let unavailable = || {
         error_page(
             StatusCode::NOT_FOUND,
@@ -454,7 +456,7 @@ async fn resolve_peer(
     };
     let peer = path.resolve(db).await.ok_or_else(unavailable)?;
     if db.get_known_identity(peer.to_short()).await != Some(peer) {
-        return Err(unavailable());
+        return Err(unavailable().into());
     }
     Ok(peer)
 }
@@ -506,14 +508,16 @@ pub(super) async fn get_thread(
             return Err(error_page(
                 StatusCode::BAD_REQUEST,
                 "Conversation history links require both cursor fields.",
-            ));
+            )
+            .into());
         }
     };
     if before.is_some() && query.after_sequence.is_some() {
         return Err(error_page(
             StatusCode::BAD_REQUEST,
             "Conversation history and live-update cursors cannot be combined.",
-        ));
+        )
+        .into());
     }
     let history_fragment = is_ajax && (before.is_some() || query.after_sequence.is_some());
     if !is_ajax {
@@ -590,7 +594,7 @@ async fn render_thread(
     let unavailable = match db.dm_destinations_now(peer).await {
         Ok(_) => false,
         Err(rostra_client_db::DbError::DmRecipientUnavailable) => true,
-        Err(error) => return Err(storage_error(error)),
+        Err(error) => return Err(storage_error(error).into()),
     };
     let peer_profile = db.get_social_profile(peer).await;
     let peer_label = message_display_name(

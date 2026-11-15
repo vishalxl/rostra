@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use rand::Rng as _;
+use rand::RngExt as _;
 use rostra_client_db::{CurrentState, DbResult};
 use rostra_core::event::{EventContentRaw, EventKind, VerifiedEvent};
 use rostra_core::id::RostraId;

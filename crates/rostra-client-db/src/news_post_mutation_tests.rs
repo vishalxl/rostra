@@ -120,7 +120,8 @@ async fn news_mutation_title_only_metadata_and_genuine_delete() -> anyhow::Resul
     for body in [None, Some(""), Some(" \n"), Some("original")] {
         let secret = RostraIdSecretKey::generate();
         let db = Database::new_in_memory(secret.id()).await?;
-        // Keep a historical persona independently of its empty declared tag set.
+        // Keep a historical persona independently of its empty declared tag
+        // set.
         let mut original_post =
             SocialPost::decode_mutable_news(b"\xa3\x61p\x02\x61n\xf5\x61t\x80").unwrap();
         let fields = news(body);
@@ -176,7 +177,8 @@ async fn news_mutation_title_only_metadata_and_genuine_delete() -> anyhow::Resul
                 .is_tombstone
         );
         assert!(db.paginate_news_ranked(None, 10).await?.rows.is_empty());
-        // Receipt resolution ignores the stale target and an unrelated candidate.
+        // Receipt resolution ignores the stale target and an unrelated
+        // candidate.
         assert_eq!(
             commit(&db, 1, &edit_request, &wrong).await?.event_id,
             edit.event_id()
@@ -189,7 +191,8 @@ async fn news_mutation_title_only_metadata_and_genuine_delete() -> anyhow::Resul
             commit(&db, 1, &request(original.event_id(), Some(" ")), &wrong).await,
             Err(DbError::NewsPostMutationMismatch)
         ));
-        // Original title-only news can also be deleted without first adding text.
+        // Original title-only news can also be deleted without first adding
+        // text.
         let title_only = signed(secret, &news(None), None, 5);
         ingest(&db, &title_only).await?;
         let deletion = signed(secret, &plain, Some(title_only.event_id()), 6);
@@ -266,7 +269,8 @@ async fn news_mutation_reply_lineage_counters_and_vote_rank_generation() -> anyh
     assert_eq!(state.event_id, edit.event_id().to_short());
     assert_eq!(state.availability, EventContentAvailability::Deleted);
 
-    // Voting stays exact-event scoped; editing never transfers a historical vote.
+    // Voting stays exact-event scoped; editing never transfers a historical
+    // vote.
     let another = signed(secret, &news(Some("other")), None, 6);
     ingest(&db, &another).await?;
     let vote = crate::vote_request::VoteRequest {

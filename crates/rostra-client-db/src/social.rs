@@ -1246,7 +1246,8 @@ impl Database {
                     };
                     let content_hash = event.content_hash();
 
-                    // If event has a content state, it means content is deleted or pruned
+                    // If event has a content state, it means content is deleted
+                    // or pruned
                     if Database::get_event_content_state_tx(event_id, &events_content_state_table)?
                         .is_some()
                     {

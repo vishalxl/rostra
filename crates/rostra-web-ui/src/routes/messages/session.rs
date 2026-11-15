@@ -73,7 +73,7 @@ impl MessageSession {
     }
 
     /// Return a random non-credential token bound to this browser session.
-    pub async fn csrf(&self) -> Result<String, Response> {
+    pub async fn csrf(&self) -> Result<String, super::MessageError> {
         let failure = || error_page(StatusCode::INTERNAL_SERVER_ERROR, "Session storage failed.");
         if let Some(token) = self
             .session
@@ -92,7 +92,7 @@ impl MessageSession {
     }
 
     /// Reject missing, malformed, or foreign tokens before any mutation.
-    pub async fn check_csrf(&self, supplied: &str) -> Result<(), Response> {
+    pub async fn check_csrf(&self, supplied: &str) -> Result<(), super::MessageError> {
         let expected = self.session.get::<String>(CSRF_KEY).await.map_err(|_| {
             error_page(StatusCode::INTERNAL_SERVER_ERROR, "Session storage failed.")
         })?;
@@ -102,7 +102,8 @@ impl MessageSession {
         Err(error_page(
             StatusCode::FORBIDDEN,
             "This form has expired or belongs to another session. Reload the page and try again.",
-        ))
+        )
+        .into())
     }
 
     /// Opaque exact-session key for account-local durable read markers.

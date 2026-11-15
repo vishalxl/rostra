@@ -34,7 +34,12 @@ async fn first_run_creates_nested_data_directory_and_can_restart() {
 
     let server = start(&data_dir).await.expect("first-run startup");
     assert!(data_dir.join("webui.redb").is_file());
-    let response = reqwest::get(format!("http://{}/", server.local_addr()))
+    let response = rostra_client::http::mozilla_root_client_builder()
+        .unwrap()
+        .build()
+        .unwrap()
+        .get(format!("http://{}/", server.local_addr()))
+        .send()
         .await
         .expect("serve first-run HTTP request");
     assert_eq!(response.status(), reqwest::StatusCode::OK);

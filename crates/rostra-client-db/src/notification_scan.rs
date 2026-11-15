@@ -126,7 +126,8 @@ impl Database {
             let mention = mentions.get(&event_id)?.is_some();
             let target = (event.author(), event.event().compute_id());
             let encoded_bytes = event.content_len();
-            // Borrow and validate the encoded store length before any owned decode.
+            // Borrow and validate the encoded store length before any owned
+            // decode.
             let encoded_key =
                 crate::payload_admission::encode_content_hash_key(event.content_hash());
             let Some(raw) = store.as_raw().get(encoded_key.as_slice())? else {

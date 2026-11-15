@@ -118,7 +118,8 @@ fn output(size: Option<usize>) -> Result<Vec<u8>, RasterAvatarError> {
 }
 
 pub(crate) fn png(data: &[u8], retained_display: bool) -> Result<(u32, u32), RasterAvatarError> {
-    // Walk complete chunks before decoding: no hidden animation or missing IEND.
+    // Walk complete chunks before decoding: no hidden animation or missing
+    // IEND.
     let mut rest = &data[8..];
     let mut compressed = Vec::new();
     loop {

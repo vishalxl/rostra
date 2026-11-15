@@ -324,7 +324,8 @@ impl Database {
             );
 
             if cur_db_ver < 21 {
-                // Set db_init_time for existing databases that don't have it yet
+                // Set db_init_time for existing databases that don't have it
+                // yet
                 let mut init_time_table = dbtx.open_table(&crate::db_init_time::TABLE)?;
                 if init_time_table.get(&())?.is_none() {
                     init_time_table.insert(&(), &Timestamp::now())?;
@@ -441,9 +442,10 @@ impl Database {
             )?;
         }
 
-        // Receipt timestamps and allocator values are disposable, but acquisition
-        // provenance is stable local source metadata. Re-key it by event ID for
-        // bounded lookup while rebuilding receipt indexes.
+        // Receipt timestamps and allocator values are disposable, but
+        // acquisition provenance is stable local source metadata.
+        // Re-key it by event ID for bounded lookup while rebuilding
+        // receipt indexes.
         if DB_VER_EVENT_RECEIPTS <= source_ver {
             let mut event_sources = dbtx.open_table(&event_sources_temp)?;
             if source_ver <= DB_VER_EVENT_RECEIPT_WITHOUT_SEQUENCE {
@@ -570,8 +572,9 @@ impl Database {
             ShortEventId,
             EventReceivedSource,
         > = redb_bincode::TableDefinition::new(MIGRATION_EVENT_SOURCES_TEMP_TABLE);
-        // Production version 24 did not preserve provenance separately. Creating
-        // an empty table gives those receipts the documented Migration fallback.
+        // Production version 24 did not preserve provenance separately.
+        // Creating an empty table gives those receipts the documented
+        // Migration fallback.
         dbtx.open_table(&event_sources_temp)?;
         Self::install_current_schema_from_stash(dbtx)?;
         info!(target: LOG_TARGET, "Adopted pending migration stash without restashing");
@@ -745,8 +748,9 @@ impl Database {
         Self::restore_dm_tables_tx(dbtx, source_ver)?;
 
         // Retention decisions and origins are authoritative source, not replay
-        // output. Require the complete stash and decode every row before replay,
-        // including rows that would not be touched by ordinary payload handling.
+        // output. Require the complete stash and decode every row before
+        // replay, including rows that would not be touched by ordinary
+        // payload handling.
         if 27 <= source_ver {
             let names = dbtx
                 .as_raw()
@@ -804,9 +808,10 @@ impl Database {
             LegacyEventContentStateOwned,
         > = redb_bincode::TableDefinition::new("_total_migration_events_content_legacy");
 
-        // A total replay happens before the Database is returned to subscribers.
-        // Incremental publication closures would otherwise retain one or more
-        // heap allocations per event for the full transaction.
+        // A total replay happens before the Database is returned to
+        // subscribers. Incremental publication closures would otherwise
+        // retain one or more heap allocations per event for the full
+        // transaction.
         dbtx.discard_commit_hooks();
         dbtx.suppress_materialization_emission();
         dbtx.suppress_retention_tracking();
@@ -909,7 +914,8 @@ impl Database {
             }
             content_count += 1;
 
-            // Look up content - first try hash-based store, then legacy event-id store
+            // Look up content - first try hash-based store, then legacy
+            // event-id store
             let content_from_store = if let Some(table) = legacy_content_store_table.as_ref() {
                 table
                     .get(&content_hash)?
@@ -964,7 +970,8 @@ impl Database {
                 Some(content_raw) => {
                     match VerifiedEventContent::verify(verified_event, content_raw) {
                         Ok(verified_content) => {
-                            // Process content using the same function as normal operation.
+                            // Process content using the same function as normal
+                            // operation.
                             // Use event timestamp as "now" for migration.
                             self.process_event_content_tx(&verified_content, timestamp, dbtx)?;
                         }
@@ -985,7 +992,8 @@ impl Database {
                     if let Some(content_raw) = legacy_content()? {
                         legacy_content_used += 1;
 
-                        // Verify content hash matches what's in the event envelope
+                        // Verify content hash matches what's in the event
+                        // envelope
                         match VerifiedEventContent::verify(verified_event, content_raw) {
                             Ok(verified_content) => {
                                 debug!(
@@ -997,8 +1005,10 @@ impl Database {
                                 self.process_event_content_tx(&verified_content, timestamp, dbtx)?;
                             }
                             Err(err) => {
-                                // Content hash mismatch - the legacy content doesn't match the
-                                // event envelope. This can happen if data was corrupted.
+                                // Content hash mismatch - the legacy content
+                                // doesn't match the
+                                // event envelope. This can happen if data was
+                                // corrupted.
                                 debug!(
                                     target: LOG_TARGET,
                                     kind = %event_kind,

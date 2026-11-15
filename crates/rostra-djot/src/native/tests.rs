@@ -371,7 +371,8 @@ fn input_and_preparser_complexity_boundaries() {
         render(&"#".repeat(MAX_INPUT_BYTES)),
         Err(NativeRenderError::ComplexityLimit)
     );
-    // Plain inline formatting and URL punctuation do not consume the block budget.
+    // Plain inline formatting and URL punctuation do not consume the block
+    // budget.
     let ordinary = "*bold* _italic_ [link](https://example.com/a?q=x&v=y) ".repeat(100);
     assert!(render(&ordinary).is_ok());
     // Literal code may conservatively overcount block-looking text.

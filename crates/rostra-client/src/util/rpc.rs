@@ -222,8 +222,8 @@ pub(crate) async fn download_events_from_child(
 
         let q_item_depth = q_item_data.depth;
         // If we already have a ProcessEventState, it means we processed
-        // this event and its parents already, and we can now download and process the
-        // content if needed
+        // this event and its parents already, and we can now download and
+        // process the content if needed
         if let Some(process_state) = q_item_data.process_state {
             if storage.wants_content(q_item_event_id, process_state).await {
                 let event = q_item_data

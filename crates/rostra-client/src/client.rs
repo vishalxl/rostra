@@ -708,8 +708,9 @@ impl Client {
             .alpns(vec![ROSTRA_P2P_V0_ALPN.to_vec()])
             .transport_config(transport);
 
-        // By default, use relay-only mode for privacy (no direct IP connections).
-        // In public mode, allow direct IP connections (useful for hosted nodes).
+        // By default, use relay-only mode for privacy (no direct IP
+        // connections). In public mode, allow direct IP connections
+        // (useful for hosted nodes).
         if !public_mode {
             builder = builder.clear_ip_transports();
         }
@@ -1004,7 +1005,7 @@ impl Client {
             .map_err(|source| StoreEventError {
                 author_id: content.author(),
                 event_id,
-                source,
+                source: Box::new(source),
             })
     }
 

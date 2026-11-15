@@ -4,15 +4,8 @@ use std::sync::Arc;
 use pkarr::{Cache as _, CacheKey, InMemoryCache, ResolvePolicy, SignedPacket};
 
 /// Build the relay HTTP client with the compiled Mozilla root set.
-pub(crate) fn mozilla_root_http_client() -> Result<reqwest_13::Client, reqwest_13::Error> {
-    reqwest_13::Client::builder()
-        .tls_certs_only(
-            webpki_root_certs::TLS_SERVER_ROOT_CERTS
-                .iter()
-                .map(|cert| reqwest_13::tls::Certificate::from_der(cert.as_ref()))
-                .collect::<Result<Vec<_>, _>>()?,
-        )
-        .build()
+pub(crate) fn mozilla_root_http_client() -> Result<reqwest::Client, reqwest::Error> {
+    crate::http::mozilla_root_client_builder()?.build()
 }
 
 /// Pkarr client with a locally inspectable cache for compatibility resolution.

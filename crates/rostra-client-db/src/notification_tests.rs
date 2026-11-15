@@ -189,7 +189,8 @@ async fn delayed_payload_rollback_and_empty_refresh_keep_later_arrival_unread() 
     assert!(first.rows.is_empty());
     let seen = first.highwater.unwrap();
     assert!(seen.received_highwater().is_some());
-    // Failed materialization must not consume the durable sequence or expose a row.
+    // Failed materialization must not consume the durable sequence or expose a
+    // row.
     let failed = db
         .write_with(|tx| -> crate::DbResult<()> {
             db.process_event_content_tx(&delayed, Timestamp::from(3), tx)?;
@@ -505,7 +506,8 @@ async fn edits_deep_lineage_large_mention_index_and_pruning() -> anyhow::Result<
         .highwater
         .unwrap();
     let mut previous = initial.event_id();
-    // Real edit ancestry must not become recursive read work for a notification.
+    // Real edit ancestry must not become recursive read work for a
+    // notification.
     for n in 0..80 {
         let content = SocialPost::new_text(
             format!("edit {n} <rostra:{}>", local.id().to_short()),

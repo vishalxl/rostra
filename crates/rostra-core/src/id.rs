@@ -81,7 +81,8 @@ impl RostraId {
     }
 
     pub fn from_unprefixed_z32_str(s: &str) -> Result<Self, RostraIdParseError> {
-        // Fallback attempting decoding with unprefixed-older z32 (pkarr) encoding
+        // Fallback attempting decoding with unprefixed-older z32 (pkarr)
+        // encoding
         let bytes = z32::decode(s.as_bytes()).ok().context(DecodingZ32Snafu)?;
         if bytes.len() != 32 {
             return Err(InvalidLengthSnafu.build());

@@ -16,7 +16,8 @@ fn bytes(domain: &str, n: usize) -> [u8; 32] {
 }
 
 fn holder(n: usize) -> RostraId {
-    // Devices zero and one intentionally share an account, budget and follow set.
+    // Devices zero and one intentionally share an account, budget and follow
+    // set.
     RostraId::from_bytes(bytes("holder", n.saturating_sub(1)))
 }
 
@@ -49,7 +50,8 @@ fn run(name: &str, clock: &str, now: u64, policy: RetentionPolicy) {
         .map(|n| {
             let author = if n % 257 == 0 { 31 } else { (n / 64) % 31 };
             let mut event = EventId::from_bytes(bytes("event", n));
-            // A bounded 16-ID grinding sample targets holder zero for every 97th event.
+            // A bounded 16-ID grinding sample targets holder zero for every
+            // 97th event.
             if n % 97 == 0 {
                 event = (0..16)
                     .map(|trial| EventId::from_bytes(bytes("grind", n * 16 + trial)))
@@ -123,8 +125,9 @@ fn run(name: &str, clock: &str, now: u64, policy: RetentionPolicy) {
             .collect();
         total += result.retained_bytes;
         unmet += usize::from(result.unmet_global || !result.unmet_authors.is_empty());
-        // Synthetic shared hash groups preserve size class: every other block of 64
-        // shares with its predecessor. This is not event-ID deduplication.
+        // Synthetic shared hash groups preserve size class: every other block
+        // of 64 shares with its predecessor. This is not event-ID
+        // deduplication.
         let hash = |n: usize| (n / 128, n % 64);
         let index: BTreeMap<_, _> = candidates
             .iter()
@@ -136,8 +139,9 @@ fn run(name: &str, clock: &str, now: u64, policy: RetentionPolicy) {
         for c in &input {
             if victims.contains(&c.event) {
                 evicted_bytes += u64::from(c.content_len);
-                // Exactly three replay/duplicate requests per victim: terminal state
-                // suppresses all; a hypothetical stateless fetcher downloads each.
+                // Exactly three replay/duplicate requests per victim: terminal
+                // state suppresses all; a hypothetical
+                // stateless fetcher downloads each.
                 retries += 3 * u64::from(c.content_len);
                 let h = hash(index[&c.event]);
                 if removed_hashes.insert(h) {
@@ -158,8 +162,9 @@ fn run(name: &str, clock: &str, now: u64, policy: RetentionPolicy) {
         .enumerate()
         .filter(|(n, c)| n % 257 == 0 && !union.contains(&c.event))
         .count();
-    // Isolate loss of the duplicated account from loss of the entire rare follow
-    // set: account one remains online in the partial-outage scenario.
+    // Isolate loss of the duplicated account from loss of the entire rare
+    // follow set: account one remains online in the partial-outage
+    // scenario.
     let rare = |c: &&Candidate| c.author == RostraId::from_bytes(bytes("author", 31));
     let rare_partial_hits = candidates
         .iter()
@@ -178,9 +183,9 @@ fn run(name: &str, clock: &str, now: u64, policy: RetentionPolicy) {
     let mut success = 0usize;
     let mut unordered = 0usize;
     let mut ordered = 0usize;
-    // Correlated outage removes accounts zero and one, including both devices of
-    // zero. One candidate per online account, identical discovery lists for
-    // both orders.
+    // Correlated outage removes accounts zero and one, including both devices
+    // of zero. One candidate per online account, identical discovery lists
+    // for both orders.
     for c in &candidates {
         let peers: Vec<_> = (3..12).collect();
         let attempts = |peers: &[usize]| {
@@ -200,7 +205,8 @@ fn run(name: &str, clock: &str, now: u64, policy: RetentionPolicy) {
         union.len(),
         retained[0] == retained[1]
     );
-    // Distribution is separate, machine-readable, and includes empty author bins.
+    // Distribution is separate, machine-readable, and includes empty author
+    // bins.
     for author in 0..32 {
         let id = RostraId::from_bytes(bytes("author", author));
         let kept: Vec<_> = candidates

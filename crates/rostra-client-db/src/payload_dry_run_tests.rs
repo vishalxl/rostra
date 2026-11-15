@@ -93,7 +93,8 @@ async fn dry_run_attempt_abort_and_panic_release_ownership() -> anyhow::Result<(
     );
     release.send(())?;
     // Abort cannot interrupt block_in_place; either its completed read or a
-    // cancelled join is valid, but only the actual join releases task ownership.
+    // cancelled join is valid, but only the actual join releases task
+    // ownership.
     let _ = task.await;
     tokio::time::sleep(Duration::from_millis(1010)).await;
     assert!(

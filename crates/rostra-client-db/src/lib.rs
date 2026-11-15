@@ -893,8 +893,8 @@ impl Database {
         .await?;
 
         // Check if there's a pending migration stash (either from this run or a
-        // previous interrupted run). Using stash existence as the marker ensures
-        // we retry if reprocessing fails/panics.
+        // previous interrupted run). Using stash existence as the marker
+        // ensures we retry if reprocessing fails/panics.
         let needs_reprocessing =
             Self::write_with_inner(&inner, Self::has_pending_migration_stash).await?;
 
@@ -1626,9 +1626,9 @@ impl Database {
             let events_table = tx.open_table(&events::TABLE)?;
             let has_event = Database::has_event_tx(event_content.event.event_id, &events_table)?;
             if !has_event {
-                // Event doesn't exist - this shouldn't happen in normal operation.
-                // It means process_event_content_tx was called without first inserting the
-                // event.
+                // Event doesn't exist - this shouldn't happen in normal
+                // operation. It means process_event_content_tx
+                // was called without first inserting the event.
                 debug_assert!(false, "Processing content for non-existent event");
                 error!(
                     target: LOG_TARGET,
@@ -1763,8 +1763,8 @@ impl Database {
                         });
                     }
                 } else {
-                    // Content failed validation — mark as Invalid, decrement RC,
-                    // discard content bytes
+                    // Content failed validation — mark as Invalid, decrement
+                    // RC, discard content bytes
                     {
                         let mut events_content_state_table =
                             tx.open_table(&events_content_state::TABLE)?;

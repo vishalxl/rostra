@@ -128,7 +128,8 @@ impl Database {
                 page.unavailable_rows += 1;
                 continue;
             };
-            // Borrow the stored record to validate length before owned decoding.
+            // Borrow the stored record to validate length before owned
+            // decoding.
             crate::payload_admission::decode_stored_payload_after_length_guard(
                 raw.value(),
                 encoded_bytes,

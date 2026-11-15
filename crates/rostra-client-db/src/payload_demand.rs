@@ -382,8 +382,9 @@ impl Database {
                 return Ok(DemandStep::NotReady);
             }
             let mut plans = Vec::new();
-            // The ledger is explicitly count-bounded; stop cooperatively between
-            // rows rather than hiding an unbounded pending-header scan.
+            // The ledger is explicitly count-bounded; stop cooperatively
+            // between rows rather than hiding an unbounded
+            // pending-header scan.
             let mut stale = Vec::new();
             for id in demands.entries.keys() {
                 if Instant::now() >= deadline {
@@ -523,8 +524,9 @@ impl Database {
                         retry_at = retry_at.min(retry);
                     }
                     if victim_key >= key {
-                        // A resumed/skipped frontier is advice, not proof of the
-                        // true minimum. Protected bytes alone establish no rank
+                        // A resumed/skipped frontier is advice, not proof of
+                        // the true minimum. Protected
+                        // bytes alone establish no rank
                         // boundary, nor do temporary reservations.
                         if victim_key > key
                             && current

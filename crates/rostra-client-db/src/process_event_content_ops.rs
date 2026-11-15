@@ -302,8 +302,8 @@ impl Database {
                     .map_err(DbError::from)?;
 
                 // Both FOLLOW and UNFOLLOW use the same content type.
-                // The actual follow/unfollow distinction is in the content's is_unfollow()
-                // method.
+                // The actual follow/unfollow distinction is in the content's
+                // is_unfollow() method.
                 let content = event_content
                     .deserialize_cbor::<content_kind::Follow>()
                     .boxed()
@@ -335,7 +335,8 @@ impl Database {
 
                 if updated && tx.commit_hooks_enabled() {
                     if author == self.self_id {
-                        // Self's followees changed - update both followees and WoT
+                        // Self's followees changed - update both followees and
+                        // WoT
                         let followees_sender = self.self_followees_updated.clone();
                         let wot_sender = self.self_wot_updated.clone();
                         let self_followees =
@@ -356,7 +357,8 @@ impl Database {
                         .map_err(DbError::from)?
                         .is_some()
                     {
-                        // One of self's followees changed their followees - update WoT
+                        // One of self's followees changed their followees -
+                        // update WoT
                         let wot_sender = self.self_wot_updated.clone();
                         let self_followees =
                             Database::read_followees_tx(self.self_id, &ids_followees_t)?;
@@ -458,8 +460,9 @@ impl Database {
                         .insert(&(event_content.timestamp(), event_id), &())
                         .map_err(DbError::from)?;
 
-                    // Also insert into received_at index for notification ordering.
-                    // Use effective_received_at to push old synced posts to the
+                    // Also insert into received_at index for notification
+                    // ordering. Use effective_received_at
+                    // to push old synced posts to the
                     // bottom of notifications.
                     let ids_followees_tbl = tx
                         .open_table(&ids_followees::TABLE)

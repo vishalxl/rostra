@@ -104,16 +104,18 @@ async fn client(
 async fn current_head_feed_routes_same_identity_ancestors_without_replacing_account_route() {
     tokio::time::timeout(Duration::from_secs(10), async {
         // No DHT, public relay, DNS discovery, or real identity participates.
-        // Unexpected Pkarr fallback can only hit this local unavailable backend.
+        // Unexpected Pkarr fallback can only hit this local unavailable
+        // backend.
         let relay = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let mut builder = pkarr::Client::builder();
         builder
             .no_default_network()
-            .request_timeout(Duration::from_millis(100))
+            .dht_request_timeout(Duration::from_millis(100))
+            .relay_request_timeout(Duration::from_millis(100))
             .relays(&[format!("http://{}", relay.local_addr().unwrap())])
             .unwrap()
             .reqwest_client(
-                reqwest_13::Client::builder()
+                reqwest::Client::builder()
                     .no_proxy()
                     .tls_certs_only([])
                     .timeout(Duration::from_millis(100))
@@ -191,8 +193,9 @@ async fn current_head_feed_routes_same_identity_ancestors_without_replacing_acco
                 .collect()
         );
 
-        // Exercise the actual broadcaster and actual inbound FEED_EVENT handlers,
-        // including its "already have" response for an empty merge payload.
+        // Exercise the actual broadcaster and actual inbound FEED_EVENT
+        // handlers, including its "already have" response for an empty
+        // merge payload.
         let broadcaster = HeadUpdateBroadcaster::new(&a);
         let event = a.db().get_event(merged.event_id()).await.unwrap();
         let followers = broadcaster.self_followers.snapshot();
@@ -219,7 +222,8 @@ async fn current_head_feed_routes_same_identity_ancestors_without_replacing_acco
             );
         }
 
-        // Independent positive control, without ingesting or repairing anything.
+        // Independent positive control, without ingesting or repairing
+        // anything.
         let direct = s
             .networking()
             .connect_ticket(a_endpoint.addr().into())
@@ -291,11 +295,12 @@ async fn duplicate_head_from_non_author_holder_routes_through_retained_parent() 
         let mut builder = pkarr::Client::builder();
         builder
             .no_default_network()
-            .request_timeout(Duration::from_millis(100))
+            .dht_request_timeout(Duration::from_millis(100))
+            .relay_request_timeout(Duration::from_millis(100))
             .relays(&[format!("http://{}", relay.local_addr().unwrap())])
             .unwrap()
             .reqwest_client(
-                reqwest_13::Client::builder()
+                reqwest::Client::builder()
                     .no_proxy()
                     .tls_certs_only([])
                     .timeout(Duration::from_millis(100))
@@ -358,7 +363,8 @@ async fn duplicate_head_from_non_author_holder_routes_through_retained_parent() 
             .unwrap();
 
         // Start ordinary durable reconciliation before any route is available.
-        // It cannot discover the unrelated forwarding account from author lookup.
+        // It cannot discover the unrelated forwarding account from author
+        // lookup.
         let worker = crate::task::missing_event_fetcher::MissingEventFetcher::new(&receiver);
         receiver.task_handles.spawn(worker.run());
         // Force the first ordinary pass to start before the later source feed.
@@ -417,8 +423,9 @@ async fn duplicate_head_from_non_author_holder_routes_through_retained_parent() 
                 .take(author.id(), parent.event_id().to_short())
                 .is_none()
         );
-        // Empty duplicate heads return "already have", but still convey a useful
-        // authenticated source; RPC status is not an acceptance bypass.
+        // Empty duplicate heads return "already have", but still convey a
+        // useful authenticated source; RPC status is not an acceptance
+        // bypass.
         let _ = connection
             .feed_event(head.event.into(), EventContentRaw::new(vec![]))
             .await;

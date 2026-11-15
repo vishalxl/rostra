@@ -298,7 +298,7 @@ fn preflight(
                     0 | 2 => {
                         let length = if header[9] == 0 { 2 } else { 6 };
                         body.len() == length
-                            && body.chunks_exact(2).all(|sample| {
+                            && body.as_chunks::<2>().0.iter().all(|sample| {
                                 u32::from(u16::from_be_bytes([sample[0], sample[1]]))
                                     < (1_u32 << depth)
                             })

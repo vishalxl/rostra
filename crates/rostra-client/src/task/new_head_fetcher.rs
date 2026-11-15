@@ -394,7 +394,8 @@ impl NewHeadFetcher {
                         err,
                         rostra_client_db::DbError::PayloadAdmissionPaused { .. }
                     ) {
-                        // Header ingestion retained durable Missing work for retry.
+                        // Header ingestion retained durable Missing work for
+                        // retry.
                         continue;
                     }
                     error!(

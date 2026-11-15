@@ -827,7 +827,8 @@ impl UiState {
         let client = self.client(session.id()).await?;
         let client_ref = client.client_ref()?;
 
-        // Get the people we follow with their selectors, to show follow-back status
+        // Get the people we follow with their selectors, to show follow-back
+        // status
         let followee_map: std::collections::HashMap<
             RostraId,
             rostra_core::event::content_kind::PersonasTagsSelector,

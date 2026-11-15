@@ -57,8 +57,8 @@ impl Publisher {
 
         // Handle different sources with appropriate formatting
         if article.source.starts_with("atom:") {
-            // Atom feed format: title on top, then "by {author} from {feed_title}
-            // ({subtitle})"
+            // Atom feed format: title on top, then "by {author} from
+            // {feed_title} ({subtitle})"
             if let Some(ref url) = article.url {
                 let escaped_title = escape_link_text(&article.title);
                 let escaped_url = escape_url_for_djot(url);

@@ -286,7 +286,8 @@ async fn ninth_tab_does_not_cancel_pending_write_and_frozen_leader_does_not_bloc
     authenticate(&driver, &mut identity).await;
     let mut first = driver.identity_socket().await;
     assert!(first.next().await.unwrap().unwrap().is_text());
-    // Leave the leader's maintenance signature outstanding, as with a frozen tab.
+    // Leave the leader's maintenance signature outstanding, as with a frozen
+    // tab.
     let _maintenance = next_proposal(&mut first).await;
     let mut second = driver.identity_socket().await;
     assert!(second.next().await.unwrap().unwrap().is_text());

@@ -45,8 +45,10 @@ fn animated_source_preserves_frames_without_changing_upload_policy() {
     assert!(
         display.frames[0]
             .rgba
-            .chunks_exact(4)
-            .all(|p| p == [255, 0, 0, 255])
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .all(|p| *p == [255, 0, 0, 255])
     );
     assert_eq!(
         &display.frames[1].rgba[(48 * 256 + 32) * 4..][..4],
@@ -125,7 +127,7 @@ fn first_offset_frame_uses_transparent_canvas_and_transparency() {
     let source = single_frame(2, 1, vec![0, 1], 1, 2);
     let display = decoded("image/gif", &source);
     let pixels = &display.frames[0].rgba;
-    for (index, pixel) in pixels.chunks_exact(4).enumerate() {
+    for (index, pixel) in pixels.as_chunks::<4>().0.iter().enumerate() {
         assert_eq!(
             pixel,
             if index == 9 {
@@ -360,7 +362,8 @@ fn gif_alternate_loop_extension_and_compressed_end_are_checked() {
 
 #[test]
 fn restricted_jpeg_passes_through_without_relaxing_selection() {
-    // Repository-generated gray-1x1-lookahead fixture from rostra-jpeg-validate.
+    // Repository-generated gray-1x1-lookahead fixture from
+    // rostra-jpeg-validate.
     let source = include_bytes!("fixtures/gray-1x1-lookahead.jpg");
     let DisplayAvatar::Static {
         data,

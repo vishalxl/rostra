@@ -54,8 +54,9 @@ fn next(graph: &Graph, owner: RostraId, after: Option<RostraId>) -> DbResult<Opt
 }
 
 fn follows(graph: &Graph, owner: RostraId, target: RostraId) -> DbResult<bool> {
-    // Active-index key presence defines membership. Selector values (potentially
-    // huge) do not change membership and are deliberately neither read nor decoded.
+    // Active-index key presence defines membership. Selector values
+    // (potentially huge) do not change membership and are deliberately
+    // neither read nor decoded.
     Ok(graph
         .as_raw()
         .get(encoded((owner, target))?.as_slice())?
@@ -138,7 +139,8 @@ impl Database {
                     },
                     Position::Inner { owner, after } => {
                         // If this outer edge disappeared between calls, do not
-                        // traverse its remaining children. Previous observations
+                        // traverse its remaining children. Previous
+                        // observations
                         // remain explicitly live/stale until caller refreshes.
                         if !follows(&graph, self.self_id, owner)? {
                             cursor.position = Position::Outer(Some(owner));
@@ -175,9 +177,10 @@ impl Database {
                 };
                 let score = fuzzy_match(&cursor.query, &display_name.to_lowercase())
                     .max(fuzzy_match(&cursor.query, &id_string.to_lowercase()));
-                // Re-observation replaces that identity rather than accumulating
-                // duplicates. Mutation can still invalidate previously discarded
-                // candidates; no snapshot ranking claim is made.
+                // Re-observation replaces that identity rather than
+                // accumulating duplicates. Mutation can still
+                // invalidate previously discarded candidates;
+                // no snapshot ranking claim is made.
                 cursor.best.retain(|person| person.identity != identity);
                 if score > 0 {
                     cursor.best.push(KnownPerson {

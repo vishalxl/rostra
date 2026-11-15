@@ -1692,7 +1692,8 @@ impl UiState {
         // Use post_thread_id if provided, otherwise default to event_id
         let post_thread_id = post_thread_id.or(event_id);
 
-        // Generate unique ID for the article element (matches m-postContext class)
+        // Generate unique ID for the article element (matches m-postContext
+        // class)
         let post_context_id = match (post_thread_id, event_id) {
             (Some(ctx), Some(id)) => format!("post-context-{ctx}-{id}"),
             (None, Some(id)) => format!("post-context-{id}"),

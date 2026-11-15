@@ -592,7 +592,8 @@ impl UiState {
             .map(|c| format!(r#"{{"ts":{},"seq":{}}}"#, u64::from(c.ts), c.seq))
             .unwrap_or_default();
 
-        // WebSocket handler supports x-merge="append" for appending children to target
+        // WebSocket handler supports x-merge="append" for appending children to
+        // target
         html! {
             div id="shoutbox-posts" x-merge="append" {
                 div ."o-shoutbox__post -new"
@@ -732,7 +733,8 @@ impl UiState {
                     }
                 }
 
-                // Count pending for all tabs (except the current one which is now 0)
+                // Count pending for all tabs (except the current one which is
+                // now 0)
                 let pending = self.count_pending_for_tabs(client, cookies, mode).await;
 
                 Ok((

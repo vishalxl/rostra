@@ -43,7 +43,7 @@ impl BrowserIdentity {
         let aad = context(self.id(), &generation)?;
         let ciphertext = XChaCha20Poly1305::new((&*key).into())
             .encrypt(
-                XNonce::from_slice(&nonce),
+                &XNonce::from(nonce),
                 Payload {
                     msg: &*self.entropy,
                     aad: &aad,
@@ -78,7 +78,7 @@ impl BrowserIdentity {
         let plaintext = Zeroizing::new(
             XChaCha20Poly1305::new((&*key).into())
                 .decrypt(
-                    XNonce::from_slice(&wrapped.nonce),
+                    &XNonce::from(wrapped.nonce),
                     Payload {
                         msg: &wrapped.ciphertext,
                         aad: &aad,

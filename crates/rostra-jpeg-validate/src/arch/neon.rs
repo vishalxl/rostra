@@ -4,14 +4,15 @@ use core::arch::aarch64::*;
 #[cfg(all(feature = "nightly_aarch64_neon", target_arch = "aarch64"))]
 #[target_feature(enable = "neon")]
 unsafe fn idct8(data: &mut [int16x8_t; 8]) {
-    // The fixed-point constants here are obtained by taking the fractional part of
-    // the constants from the non-SIMD implementation and scaling them up by
-    // 1<<15. This is because vqrdmulhq_n_s16(a, b) is effectively equivalent to
-    // (a*b)>>15 (except for possibly some slight differences in rounding).
+    // The fixed-point constants here are obtained by taking the fractional part
+    // of the constants from the non-SIMD implementation and scaling them up
+    // by 1<<15. This is because vqrdmulhq_n_s16(a, b) is effectively
+    // equivalent to (a*b)>>15 (except for possibly some slight differences
+    // in rounding).
 
-    // The code here is effectively equivalent to the calls to "kernel" in idct.rs,
-    // except that it doesn't apply any further scaling and fixed point
-    // constants have a different precision.
+    // The code here is effectively equivalent to the calls to "kernel" in
+    // idct.rs, except that it doesn't apply any further scaling and fixed
+    // point constants have a different precision.
 
     let p2 = data[2];
     let p3 = data[6];
@@ -85,8 +86,8 @@ unsafe fn idct8(data: &mut [int16x8_t; 8]) {
 #[cfg(all(feature = "nightly_aarch64_neon", target_arch = "aarch64"))]
 #[target_feature(enable = "neon")]
 unsafe fn transpose8(data: &mut [int16x8_t; 8]) {
-    // Use NEON's 2x2 matrix transposes (vtrn) to do the transposition in each 4x4
-    // block, then combine the 4x4 blocks.
+    // Use NEON's 2x2 matrix transposes (vtrn) to do the transposition in each
+    // 4x4 block, then combine the 4x4 blocks.
     let a01 = vtrnq_s16(data[0], data[1]);
     let a23 = vtrnq_s16(data[2], data[3]);
 
@@ -151,13 +152,14 @@ pub unsafe fn dequantize_and_idct_block_8x8(
     transpose8(&mut data);
 
     for i in 0..8 {
-        // The two passes of the IDCT algorithm give us a factor of 8, so the shift here
-        // is increased by 3.
-        // As values will be stored in a u8, they need to be 128-centered and not
-        // 0-centered. We add 128 with the appropriate shift for that purpose.
+        // The two passes of the IDCT algorithm give us a factor of 8, so the
+        // shift here is increased by 3.
+        // As values will be stored in a u8, they need to be 128-centered and
+        // not 0-centered. We add 128 with the appropriate shift for
+        // that purpose.
         const OFFSET: i16 = 128 << (SHIFT + 3);
-        // We want rounding right shift, so we should add (1/2) << (SHIFT+3) before
-        // shifting.
+        // We want rounding right shift, so we should add (1/2) << (SHIFT+3)
+        // before shifting.
         const ROUNDING_BIAS: i16 = (1 << (SHIFT + 3)) >> 1;
 
         let data_with_offset = vqaddq_s16(data[i], vdupq_n_s16(OFFSET + ROUNDING_BIAS));

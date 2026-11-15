@@ -67,7 +67,7 @@ scraper = { workspace = true }
 tokio-tungstenite = { workspace = true }
 cssparser = { workspace = true }
 data-encoding = { workspace = true }
-reqwest = { workspace = true, features = ["cookies", "json"] }
+reqwest = { workspace = true, features = ["cookies", "json", "form"] }
 scraper = { workspace = true }
 tempfile = { workspace = true }
 test-log = { workspace = true }

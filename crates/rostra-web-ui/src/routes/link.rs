@@ -207,7 +207,8 @@ async fn fetch_metadata(original: &Url, content_type: &'static str) -> Option<Ve
         }
         // Pin the validated DNS answers, disable ambient proxies and redirects,
         // and use a fresh cookie-free client without any incoming credentials.
-        let client = reqwest::Client::builder()
+        let client = rostra_client::http::mozilla_root_client_builder()
+            .ok()?
             .no_proxy()
             .redirect(reqwest::redirect::Policy::none())
             .referer(false)

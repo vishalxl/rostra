@@ -84,7 +84,7 @@ impl RetentionPolicy {
             self.grace_seconds,
         ];
         let mut bytes = [0; 28];
-        for (chunk, value) in bytes.chunks_exact_mut(4).zip(values) {
+        for (chunk, value) in bytes.as_chunks_mut::<4>().0.iter_mut().zip(values) {
             chunk.copy_from_slice(&value.to_be_bytes());
         }
         bytes

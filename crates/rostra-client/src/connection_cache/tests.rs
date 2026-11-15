@@ -225,11 +225,12 @@ async fn make_test_network(
     let mut pkarr = pkarr::Client::builder();
     pkarr
         .no_default_network()
-        .request_timeout(Duration::from_millis(100))
+        .dht_request_timeout(Duration::from_millis(100))
+        .relay_request_timeout(Duration::from_millis(100))
         .relays(&[format!("http://{}", relay.local_addr().unwrap())])
         .unwrap()
         .reqwest_client(
-            reqwest_13::Client::builder()
+            reqwest::Client::builder()
                 .no_proxy()
                 .tls_certs_only([])
                 .timeout(Duration::from_millis(100))

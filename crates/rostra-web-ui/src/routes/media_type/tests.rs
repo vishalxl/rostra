@@ -5,6 +5,8 @@ const SVG: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg"><path/></svg>"#;
 
 #[test]
 fn verifies_each_inline_format() {
+    let mut webm_header = b"\x1a\x45\xdf\xa3\x87\x42\x82\x84webm".to_vec();
+    webm_header.resize(257, 0);
     for (mime, bytes, expected) in [
         (
             "image/avif",
@@ -50,12 +52,20 @@ fn verifies_each_inline_format() {
         ),
         (
             "video/webm",
-            b"\x1a\x45\xdf\xa3".as_slice(),
+            webm_header.as_slice(),
             VerifiedMedia::Video("video/webm"),
         ),
     ] {
         assert_eq!(verify_browser_media(mime, bytes), Some(expected));
     }
+}
+
+#[test]
+fn rejects_ambiguous_or_non_webm_ebml_headers() {
+    assert!(verify_browser_media("video/webm", b"\x1a\x45\xdf\xa3").is_none());
+    let mut matroska_header = b"\x1a\x45\xdf\xa3\x8b\x42\x82\x88matroska".to_vec();
+    matroska_header.resize(257, 0);
+    assert!(verify_browser_media("video/webm", &matroska_header).is_none());
 }
 
 #[test]

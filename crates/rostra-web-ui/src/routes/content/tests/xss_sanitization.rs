@@ -37,7 +37,8 @@ fn has_dangerous_attributes(html: &str) -> bool {
     while let Some(c) = chars.next() {
         if c == '<' && chars.peek() != Some(&'!') {
             // Check it's not an HTML entity like &lt;
-            // Actually, we're iterating over the raw HTML, so < is a real tag start
+            // Actually, we're iterating over the raw HTML, so < is a real tag
+            // start
             in_tag = true;
             tag_content.clear();
         } else if c == '>' && in_tag {

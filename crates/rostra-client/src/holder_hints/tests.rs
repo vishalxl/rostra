@@ -152,7 +152,8 @@ async fn unretained_or_different_full_envelope_cannot_register_or_propagate() {
     assert!(hints.entries.lock().unwrap().is_empty());
     db.try_process_event(&original).await.unwrap();
     let mut collision = event(7, None);
-    // Simulate an infeasible short-ID collision at the trusted verified boundary.
+    // Simulate an infeasible short-ID collision at the trusted verified
+    // boundary.
     collision.event_id = original.event_id;
     hints
         .observe_retained(&db, &collision, endpoint(1))

@@ -111,8 +111,9 @@ impl Database {
                 if reply.rostra_id() != request.target.0 || !versions.contains(&reply.event_id()) {
                     return Err(DbError::ReactionTarget);
                 }
-                // Deletion has no projection. Do not copy incidental metadata into
-                // it or reinterpret e-only deleting payloads as replacements.
+                // Deletion has no projection. Do not copy incidental metadata
+                // into it or reinterpret e-only deleting
+                // payloads as replacements.
                 Ok(SocialPost::new_text(String::new(), None, BTreeSet::new()))
             }
             ReactionOperation::Change { .. } => Err(DbError::ReactionUnsupported),

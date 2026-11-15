@@ -414,7 +414,8 @@ async fn shoutbox_sparse_budget_ties_and_delayed_materialization() -> anyhow::Re
     );
     db.write_with(|tx| db.process_event_content_tx(&delayed, Timestamp::from(2), tx))
         .await?;
-    // Make a sparse span without cloning/filtering the full database in the reader.
+    // Make a sparse span without cloning/filtering the full database in the
+    // reader.
     db.write_with(|tx| {
         let mut store = tx.open_table(&crate::content_store::TABLE)?;
         for post in &posts[1..269] {
@@ -561,8 +562,9 @@ async fn shoutbox_cancellation_after_commit_reconciles_on_reopen() -> anyhow::Re
 async fn shoutbox_historical_large_and_corrupt_index_are_explicit() -> anyhow::Result<()> {
     let secret = RostraIdSecretKey::generate();
     let db = Database::new_in_memory(secret.id()).await?;
-    // Ingestion compatibility is intentionally broader than native presentation.
-    // Valid short body plus a large unknown historical extension field.
+    // Ingestion compatibility is intentionally broader than native
+    // presentation. Valid short body plus a large unknown historical
+    // extension field.
     let mut bytes = vec![0xa2, 0x61, b'c', 0x61, b'x', 0x61, b'z', 0x7a];
     bytes.extend_from_slice(&1_100_000u32.to_be_bytes());
     bytes.resize(bytes.len() + 1_100_000, b'x');

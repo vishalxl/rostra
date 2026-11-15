@@ -1686,10 +1686,19 @@ async fn post_urls_use_short_author_ids_and_redirect_long_urls() {
         .get(&format!("/profile/{}/atom.xml", author.to_short()))
         .await;
     assert_eq!(response.status(), 200);
+    let feed_xml = response.text().await.unwrap();
     assert!(
-        response.text().await.unwrap().contains(&expected_post_url),
+        feed_xml.contains(&expected_post_url),
         "Atom feed should use the canonical short post URL"
     );
+    let feed: atom_syndication::Feed = feed_xml.parse().expect("valid Atom feed");
+    let entry = feed.entries.first().expect("published post is in the feed");
+    assert_eq!(entry.links[0].href, expected_post_url);
+    assert_eq!(entry.links[0].rel, "alternate");
+    assert_eq!(entry.published, Some(entry.updated));
+    let content = entry.content.as_ref().expect("rendered post content");
+    assert_eq!(content.content_type.as_deref(), Some("html"));
+    assert!(content.value.as_ref().is_some_and(|html| !html.is_empty()));
 
     let unknown_author = RostraIdSecretKey::generate().id().to_short();
     let response = driver

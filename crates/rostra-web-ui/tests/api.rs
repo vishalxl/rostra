@@ -95,7 +95,8 @@ async fn unloaded_raw_body_and_concurrent_load_share_startup_account() {
         )
         .await
         .unwrap();
-    // Hyper sends Continue when the handler polls the body, after account lookup.
+    // Hyper sends Continue when the handler polls the body, after account
+    // lookup.
     let mut interim = vec![0; b"HTTP/1.1 100 Continue\r\n\r\n".len()];
     tokio::time::timeout(
         std::time::Duration::from_secs(5),
@@ -1242,7 +1243,8 @@ async fn unfollow_removes_followee() {
     let body: serde_json::Value = resp.json().await.unwrap();
     assert_eq!(body["followees"].as_array().unwrap().len(), 1);
 
-    // Timestamps are second-resolution; wait so the unfollow gets a newer timestamp
+    // Timestamps are second-resolution; wait so the unfollow gets a newer
+    // timestamp
     tokio::time::sleep(std::time::Duration::from_secs(1)).await;
 
     // A unfollows B

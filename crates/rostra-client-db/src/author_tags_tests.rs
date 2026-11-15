@@ -432,7 +432,8 @@ async fn author_tags_invalid_bounds_and_corrupt_storage_fail_without_panics() ->
                         .open_table(crate::social_posts_by_time::TABLE.as_raw())?;
                     table.remove(key.as_slice())?;
                     // Bincode accepts this nonminimal big-endian varint for
-                    // timestamp 1, but re-encoding the cursor changes raw order.
+                    // timestamp 1, but re-encoding the cursor changes raw
+                    // order.
                     assert_eq!(key[0], 1);
                     let mut bad_key = vec![251, 0, 1];
                     bad_key.extend_from_slice(&key[1..]);

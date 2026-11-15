@@ -643,7 +643,8 @@ async fn retention_index_safe_kinds_and_negative_keys_during_live_updates() -> a
             .is_none()))
             .await?
     );
-    // Delete one waiting row and another after promotion; both own exact removals.
+    // Delete one waiting row and another after promotion; both own exact
+    // removals.
     delete(&db, remote, &posts[0]).await?;
     let mut promoted = 0;
     loop {

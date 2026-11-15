@@ -137,7 +137,8 @@ impl RecordedPeer {
                                     >(&request)
                                     .expect("ancestor request");
                                 requests.ancestors.lock().unwrap().push(req.root);
-                                // Match production old-server behavior: drop unknown streams
+                                // Match production old-server behavior: drop
+                                // unknown streams
                                 // without writing a response code.
                                 let Some(pages) = pages.as_ref() else { return };
                                 Connection::write_success_return_code(&mut send)
@@ -1008,7 +1009,8 @@ async fn history_retries_sibling_capacity_refusals_and_releases_guards_on_cancel
     assert_eq!(client.db().payload_admission_usage().acquisitions, 0);
 
     // Retry the same durable Missing work with only enough capacity for one
-    // read/conversion pair. Refused siblings must not be treated as peer misses.
+    // read/conversion pair. Refused siblings must not be treated as peer
+    // misses.
     for gate in gates.values() {
         gate.add_permits(2);
     }

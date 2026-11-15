@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use rand::Rng as _;
+use rand::RngExt as _;
 use rostra_core::ShortEventId;
 
 /// Select the deterministic representative of a head set.

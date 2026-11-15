@@ -187,9 +187,10 @@ impl Database {
         let worked = self
             .write_with(|tx| {
                 let now = clock();
-                // A lock wait or clock jump after the purge commit can expire more
-                // keys. Yield to another durable purge rather than trying them or
-                // combining deletion and decryption in one transaction.
+                // A lock wait or clock jump after the purge commit can expire
+                // more keys. Yield to another durable purge
+                // rather than trying them or combining deletion
+                // and decryption in one transaction.
                 for row in tx.open_table(&crate::ids_dm_epochs::TABLE)?.range(..)? {
                     if row?.1.value_try()?.public().decrypt_until <= now {
                         return Ok(true);
@@ -227,7 +228,8 @@ impl Database {
                     return Ok(true);
                 }
                 // Reauthenticate the stored envelope at the crypto boundary. No
-                // content lookup or trial can bypass the admitted event's lifecycle.
+                // content lookup or trial can bypass the admitted event's
+                // lifecycle.
                 if VerifiedEvent::verify_signed(event.author(), event.signed).is_err() {
                     pending.remove(&event_id)?;
                     return Ok(true);

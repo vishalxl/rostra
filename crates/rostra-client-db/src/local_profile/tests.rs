@@ -1,7 +1,7 @@
 //! Local-only integration coverage, including raw hostile projection records.
 
 use rostra_core::event::content_kind::{EventContentKind as _, SocialProfileUpdate};
-use rostra_core::event::{Event, EventExt as _, EventKind};
+use rostra_core::event::{Event, EventKind};
 use rostra_core::id::RostraIdSecretKey;
 
 use super::*;

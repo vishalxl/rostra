@@ -21,7 +21,8 @@ fn main() {
     let assets_out_dir = out_dir.join("assets");
 
     std::fs::create_dir_all(&assets_out_dir).expect("Create out assets dir");
-    // Do not retain a previously supplied module after a clean native-only build.
+    // Do not retain a previously supplied module after a clean native-only
+    // build.
     let module_out = assets_out_dir.join("browser-identity.wasm");
     if module_out.exists() {
         std::fs::remove_file(&module_out).expect("Remove stale browser identity module");

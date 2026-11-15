@@ -123,7 +123,8 @@ async fn mutation_metadata_lineage_delete_retry_and_prune() -> anyhow::Result<()
     let db = Database::new_in_memory(secret.id()).await?;
     let parent = signed(secret, &post("reply parent"), None, 1);
     ingest(&db, &parent).await?;
-    // A historical persona and empty declared tags must not become effective tags.
+    // A historical persona and empty declared tags must not become effective
+    // tags.
     let mut original_post =
         SocialPost::decode_mutable_text(b"\xa3\x61p\x02\x61c\x61x\x61t\x80").unwrap();
     original_post.reply_to = Some(ExternalEventId::new(secret.id(), parent.event_id()));
@@ -199,7 +200,8 @@ async fn mutation_metadata_lineage_delete_retry_and_prune() -> anyhow::Result<()
         .await,
         Err(DbError::SocialPostMutationMismatch)
     ));
-    // Prune the tombstone itself: receipt lookup must not need or restore bytes.
+    // Prune the tombstone itself: receipt lookup must not need or restore
+    // bytes.
     db.write_with(|tx| {
         let before = db.payload_before_tx(tx, &deletion.event)?;
         Database::prune_event_content_tx(
@@ -357,7 +359,8 @@ async fn mutation_full_identity_ownership_types_and_remote_forks() -> anyhow::Re
             Err(DbError::SocialPostMutationUnsupported)
         ));
     }
-    // Remote wire ingestion remains permissive, but local mutation may not drop x.
+    // Remote wire ingestion remains permissive, but local mutation may not drop
+    // x.
     let unknown = raw_signed(
         secret,
         EventContentRaw::new(b"\xa2\x61c\x61x\x61z\x01".to_vec()),

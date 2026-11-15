@@ -1,6 +1,6 @@
 use ed25519_dalek::{SigningKey, VerifyingKey};
 #[cfg(feature = "rand")]
-use rand::Rng as _;
+use rand::RngExt as _;
 
 use super::{RostraId, RostraIdSecretKey};
 
