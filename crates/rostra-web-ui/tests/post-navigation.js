@@ -72,3 +72,86 @@ test("non-navigable, folded, selected, canceled and secondary clicks do not navi
     assert.deepEqual(result.opened, []);
   }
 });
+
+test("copy link writes the absolute post URL and reports the clipboard result", async () => {
+  for (const outcome of ["success", "denied", "unavailable"]) {
+    const written = [];
+    const status = { textContent: "" };
+    const classes = new Set();
+    let reset;
+    const location = { href: "https://rostra.example:8443/following?filter=all" };
+    const window = { location, addEventListener() {} };
+    const target = {
+      dataset: { href: "/post/author/event" },
+      classList: {
+        add: name => classes.add(name),
+        remove: (...names) => names.forEach(name => classes.delete(name)),
+      },
+    };
+    const navigator = outcome === "unavailable" ? {} : {
+      clipboard: {
+        async writeText(text) {
+          written.push(text);
+          if (outcome === "denied") throw new Error("Copy denied");
+        },
+      },
+    };
+    const document = {
+      getElementById: id => id === "copy-status" ? status : null,
+      addEventListener() {},
+    };
+    vm.runInNewContext(`${source}\ncopyPostLink(event)`, {
+      document, event: { currentTarget: target }, history: {}, navigator,
+      setTimeout: callback => { reset = callback; }, URL, window,
+    });
+    assert.equal(status.textContent, "");
+    assert.equal(classes.size, 0);
+    await new Promise(setImmediate);
+    assert.deepEqual(written, outcome === "unavailable" ? [] : ["https://rostra.example:8443/post/author/event"]);
+    assert.equal(status.textContent, outcome === "success" ? "Copied link" : "Copy link failed");
+    assert.deepEqual([...classes], [outcome === "success" ? "-active" : "-copy-failed"]);
+    assert.equal(window.location, location);
+    reset();
+    assert.equal(classes.size, 0);
+  }
+});
+
+test("timeline Enter leaves the focused post menu action available for native activation", () => {
+  const href = "/post/author/event";
+  const classList = { add() {}, remove() {}, contains: () => false };
+  const post = {
+    classList,
+    querySelector: () => ({ dataset: { href } }),
+    scrollIntoView() {},
+  };
+  const keydowns = [];
+  const document = {
+    body: { classList },
+    querySelector: () => null,
+    querySelectorAll: () => [post],
+    addEventListener(name, listener) {
+      if (name === "keydown") keydowns.push(listener);
+    },
+  };
+  const history = { state: { selectedHref: href }, replaceState() {} };
+  const window = { location: "/following", addEventListener() {} };
+  vm.runInNewContext(source, { document, history, window });
+
+  const pressEnter = inMenu => {
+    const event = {
+      key: "Enter",
+      target: {
+        closest: selector => inMenu && selector === ".m-postView__actionMenu",
+        matches: () => false,
+      },
+      defaultPrevented: false,
+      preventDefault() { this.defaultPrevented = true; },
+    };
+    for (const listener of keydowns) listener(event);
+    return event.defaultPrevented;
+  };
+  assert.equal(pressEnter(true), false);
+  assert.equal(window.location, "/following");
+  assert.equal(pressEnter(false), true);
+  assert.equal(window.location, href);
+});

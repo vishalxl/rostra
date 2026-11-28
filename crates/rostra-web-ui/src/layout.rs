@@ -218,6 +218,7 @@ pub(crate) fn render_html_body(
 ) -> Markup {
     html! {
         body ."o-body" x-data="notifications" {
+            div #copy-status ."u-copyStatus" role="status" {}
             div ."o-notificationArea" {
                 template x-for="notification in notifications" ":key"="notification.id" {
                     div x-cloak

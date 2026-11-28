@@ -320,8 +320,12 @@ img.u-userImage {
 }
 
 .u-copyStatus {
-  align-self: center;
-  font-size: 0.85rem;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* Loading spinner for buttons */
@@ -1333,6 +1337,34 @@ emoji-picker {
 /* Hide icon in menu items */
 .m-postView__actionMenuDropdown .u-buttonIcon {
   display: none;
+}
+
+.m-postView__actionMenuDropdown .m-postView__actionMenuItem--withIcon {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  line-height: 1.4;
+}
+
+.m-postView__actionMenuItem--withIcon .u-buttonIcon {
+  display: inline-block;
+  flex: 0 0 1rem;
+}
+
+.m-postView__openLinkIcon {
+  background: url('/assets/icons/arrow-right.svg') center/contain no-repeat;
+}
+
+.m-postView__copyLinkIcon {
+  background: url('/assets/icons/copy.svg') center/contain no-repeat;
+}
+
+.m-postView__actionMenuItem.-active .m-postView__copyLinkIcon {
+  background-image: url('/assets/icons/circle-check.svg');
+}
+
+.u-button.-copy-failed .u-buttonIcon {
+  background-image: url('/assets/icons/circle-xmark.svg') !important;
 }
 
 .m-postView__actionMenuDropdown .u-button--danger {

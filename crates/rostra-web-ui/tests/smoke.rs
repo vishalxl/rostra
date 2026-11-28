@@ -1610,6 +1610,21 @@ async fn focused_post_page_does_not_link_the_focused_post() {
     );
     assert_eq!(focused_post.value().attr("@click"), None);
     assert_eq!(focused_post.value().attr("@auxclick"), None);
+    let menu_link = focused_post
+        .select(&Selector::parse("details a").unwrap())
+        .find(|link| link.text().eq(["Open..."]))
+        .unwrap();
+    let copy_button = focused_post
+        .select(&Selector::parse("details button").unwrap())
+        .find(|button| button.text().eq(["Copy link..."]))
+        .unwrap();
+    let canonical_url = format!("/post/{author_short}/{focused_id}");
+    assert_eq!(menu_link.value().attr("href"), Some(canonical_url.as_str()));
+    assert_eq!(
+        copy_button.value().attr("data-href"),
+        Some(canonical_url.as_str())
+    );
+    assert_eq!(copy_button.value().attr("type"), Some("button"));
     for event_id in [parent_id, reply_id] {
         let post = post_main(&event_id);
         assert!(

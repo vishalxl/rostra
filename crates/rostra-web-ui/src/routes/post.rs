@@ -1880,11 +1880,18 @@ impl UiState {
                         }
                     }
                     @if let Some(event_id) = event_id {
+                        @let url = post_url(author, event_id);
                         details ."m-postView__actionMenu" {
                             summary ."m-postView__actionMenuTrigger" { "\u{22EE}" }
                             div ."m-postView__actionMenuDropdown" {
-                                a ."m-postView__actionMenuItem" href=(post_url(author, event_id)) {
-                                    "Share..."
+                                a ."m-postView__actionMenuItem" ."m-postView__actionMenuItem--withIcon" href=(url) {
+                                    span ."u-buttonIcon" ."m-postView__openLinkIcon" aria-hidden="true" {}
+                                    "Open..."
+                                }
+                                button ."m-postView__actionMenuItem" ."m-postView__actionMenuItem--withIcon" ."u-button" type="button" x-cloak
+                                    data-href=(url) "@click"="copyPostLink($event)" {
+                                    span ."u-buttonIcon" ."m-postView__copyLinkIcon" aria-hidden="true" {}
+                                    "Copy link..."
                                 }
                                 @if post_content_is_present && author == client.rostra_id() {
                                     @if let Some(ctx) = post_thread_id {

@@ -2,7 +2,7 @@
 // Global utility functions
 // =============================================================================
 
-const copyIdStates = new WeakMap();
+const copyStates = new WeakMap();
 
 // Post bodies contain links and controls, so they cannot themselves be anchors.
 function navigatePost(event) {
@@ -69,47 +69,46 @@ window.addEventListener("message", resizeXPost);
 
 function copyIdToClipboard(event) {
   const target = event.currentTarget;
-  const id = target.getAttribute("data-value");
-  const previous = copyIdStates.get(target);
+  copyWithStatus(target, target.getAttribute("data-value"), "Copied RostraId", "Copy RostraId failed");
+}
+
+function copyPostLink(event) {
+  const target = event.currentTarget;
+  const href = new URL(target.dataset.href, window.location.href).href;
+  copyWithStatus(target, href, "Copied link", "Copy link failed");
+}
+
+function copyWithStatus(target, text, success, failure) {
+  const status = document.getElementById("copy-status");
+  if (status) status.textContent = "";
+  const previous = copyStates.get(target);
   if (previous?.timer) clearTimeout(previous.timer);
-  previous?.status?.remove();
 
   const state = {};
-  copyIdStates.set(target, state);
-  target.classList.remove("-active");
+  copyStates.set(target, state);
+  target.classList.remove("-active", "-copy-failed");
 
   let copy;
   try {
-    copy = navigator.clipboard?.writeText(id);
+    copy = navigator.clipboard?.writeText(text);
   } catch {
     copy = Promise.reject();
   }
 
   (copy ?? Promise.reject()).then(
-    () => {
-      if (copyIdStates.get(target) !== state) return;
-      target.classList.add("-active");
-      showCopyIdStatus(target, state, "Copied RostraId");
-    },
-    () => {
-      if (copyIdStates.get(target) !== state) return;
-      showCopyIdStatus(target, state, "Copy RostraId failed");
-    },
+    () => showResult("-active", success),
+    () => showResult("-copy-failed", failure),
   );
-}
 
-function showCopyIdStatus(target, state, message) {
-  const status = document.createElement("span");
-  status.className = "u-copyStatus";
-  status.role = "status";
-  status.textContent = message;
-  target.insertAdjacentElement("afterend", status);
-  state.status = status;
-  state.timer = setTimeout(() => {
-    target.classList.remove("-active");
-    status.remove();
-    if (copyIdStates.get(target) === state) copyIdStates.delete(target);
-  }, 1000);
+  function showResult(style, message) {
+    if (copyStates.get(target) !== state) return;
+    target.classList.add(style);
+    if (status) status.textContent = message;
+    state.timer = setTimeout(() => {
+      target.classList.remove(style);
+      copyStates.delete(target);
+    }, 1000);
+  }
 }
 
 const recoveryPhraseCopyStates = new WeakMap();
@@ -994,7 +993,7 @@ document.addEventListener("keydown", (e) => {
         btn.click();
       }
     } else if (e.key === "Enter") {
-      if (!selectedEl) return;
+      if (!selectedEl || e.target.closest(".m-postView__actionMenu")) return;
       const main = selectedEl.querySelector(".m-postView__main[data-href]");
       if (main) {
         e.preventDefault();
