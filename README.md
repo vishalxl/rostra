@@ -160,4 +160,4 @@ The code vendors source code for 3rd party projects:
 
 ## AI usage disclosure
 
-[✨ I use LLMs when working on my projects. ✨](https://dpc.pw/posts/personal-ai-usage-disclosure/)
+[✨ I use LLMs when working on my projects. ✨](https://dpc.pw/posts/he-went-to-the-slop-side/)
