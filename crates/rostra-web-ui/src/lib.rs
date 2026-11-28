@@ -22,6 +22,7 @@ use axum::http::{HeaderName, HeaderValue, Method};
 use axum::{Router, middleware};
 use axum_dpc_static_assets::{StaticAssetService, StaticAssets};
 use error::{IdMismatchSnafu, UnlockError, UnlockResult};
+use futures_util::FutureExt as _;
 use listenfd::ListenFd;
 use rostra_client::error::IdSecretReadError;
 use rostra_client::multiclient::MultiClient;
@@ -313,8 +314,17 @@ pub enum WebUiServerError {
 
 pub type ServerResult<T> = std::result::Result<T, WebUiServerError>;
 
+/// Use the inherited TCP socket, or bind the requested address.
 pub async fn get_tcp_listener(addr: SocketAddr, reuseport: bool) -> ServerResult<TcpListener> {
-    if let Some(listener) = ListenFd::from_env().take_tcp_listener(0)? {
+    tcp_listener(addr, reuseport, &mut ListenFd::from_env())
+}
+
+fn tcp_listener(
+    addr: SocketAddr,
+    reuseport: bool,
+    inherited: &mut ListenFd,
+) -> ServerResult<TcpListener> {
+    if let Some(listener) = inherited.take_tcp_listener(0)? {
         listener.set_nonblocking(true)?;
         return Ok(TcpListener::from_std(listener)?);
     }
@@ -485,8 +495,20 @@ pub async fn start_ui(opts: Opts, clients: MultiClient) -> ServerResult<UiServer
 
     let (state, assets, session_layer) = build_state_and_session(&opts, clients).await?;
 
-    let listener = get_tcp_listener(*addr, opts.reuseport).await?;
+    let mut inherited = ListenFd::from_env();
+    let listener = tcp_listener(*addr, opts.reuseport, &mut inherited)?;
     let local_addr = listener.local_addr()?;
+    let unix_listener = if rostra_util::is_rostra_dev_mode_set() {
+        inherited
+            .take_unix_listener(1)?
+            .map(|listener| {
+                listener.set_nonblocking(true)?;
+                UnixListener::from_std(listener)
+            })
+            .transpose()?
+    } else {
+        None
+    };
 
     info!(
         target: LOG_TARGET,
@@ -495,27 +517,39 @@ pub async fn start_ui(opts: Opts, clients: MultiClient) -> ServerResult<UiServer
         "Starting TCP server"
     );
 
-    let router = build_router(state.clone(), assets);
-
     let cors = cors_layer(&opts, local_addr)?;
+    let router = build_router(state.clone(), assets)
+        .with_state(state)
+        .layer(CookieManagerLayer::new())
+        .layer(session_layer)
+        .layer(middleware::from_fn(cache_control))
+        .layer(cors)
+        .layer(compression_layer());
     let (shutdown_tx, shutdown_rx) = oneshot::channel::<()>();
 
     let task = tokio::spawn(async move {
-        axum::serve(
+        let shutdown = async {
+            let _ = shutdown_rx.await;
+        }
+        .shared();
+        let tcp = axum::serve(
             listener,
             router
-                .with_state(state)
-                .layer(CookieManagerLayer::new())
-                .layer(session_layer)
-                .layer(middleware::from_fn(cache_control))
-                .layer(cors)
-                .layer(compression_layer())
+                .clone()
                 .into_make_service_with_connect_info::<SocketAddr>(),
         )
-        .with_graceful_shutdown(async {
-            let _ = shutdown_rx.await;
-        })
-        .await
+        .with_graceful_shutdown(shutdown.clone());
+
+        if let Some(unix_listener) = unix_listener {
+            let addr = unix_listener.local_addr()?;
+            info!(target: LOG_TARGET, listen = ?addr, "Starting Unix socket server");
+            let unix = axum::serve(unix_listener, router.into_make_service())
+                .with_graceful_shutdown(shutdown);
+            tokio::try_join!(async { tcp.await }, async { unix.await })?;
+            Ok(())
+        } else {
+            tcp.await
+        }
     });
 
     Ok(UiServer {

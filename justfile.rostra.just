@@ -44,24 +44,34 @@ _dev PORT OPEN_BROWSER:
     umask 077
     mkdir -p "$ROSTRA_DATA_DIR"
     chmod 700 "$ROSTRA_DATA_DIR"
+    exec {dev_lock}<"$ROSTRA_DATA_DIR"
+    if ! flock -n "$dev_lock"; then
+      echo "Development server already running for port {{PORT}}" >&2
+      exit 1
+    fi
+    socket="$ROSTRA_DATA_DIR/http.sock"
+    if [[ -L "$socket" || ( -e "$socket" && ! -S "$socket" ) ]]; then
+      echo "Refusing to replace non-socket path: $socket" >&2
+      exit 1
+    fi
     if [[ -L "$ROSTRA_DATA_DIR/secret" ]] \
       || [[ -e "$ROSTRA_DATA_DIR/secret" && ! -f "$ROSTRA_DATA_DIR/secret" ]]; then
       echo "Refusing non-regular development secret: $ROSTRA_DATA_DIR/secret" >&2
       exit 1
     fi
     if [ ! -e "$ROSTRA_DATA_DIR/secret" ]; then
-      cargo run gen-id | jq -r '.secret' > "$ROSTRA_DATA_DIR/secret"
+      cargo run --bin rostra -- gen-id | jq -r '.secret' > "$ROSTRA_DATA_DIR/secret"
     fi
     chmod 600 "$ROSTRA_DATA_DIR/secret"
 
     if [[ "{{OPEN_BROWSER}}" == 1 ]]; then
-      ( sleep 1 ; xdg-open "http://[::1]:{{PORT}}" ) &
+      ( exec {dev_lock}<&-; sleep 1; xdg-open "http://[::1]:{{PORT}}" ) &
     fi
 
     env \
       ROSTRA_DEV_MODE=1 \
       RUST_LOG=${RUST_LOG:-rostra=debug,info,iroh=error,mainline=error} \
-      systemfd --no-pid -s http::[::1]:{{PORT}} -- \
+      systemfd --no-pid -s http::[::1]:{{PORT}} -s "unix::$socket" -- \
       cargo watch \
         -d .1 \
         -i 'dev/**' \

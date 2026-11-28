@@ -274,6 +274,7 @@
           packages = with pkgs; [
             agentBrowser
             chromium
+            flock
             jq
             systemfd
             cargo-mutants
