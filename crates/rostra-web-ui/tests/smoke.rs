@@ -2119,6 +2119,7 @@ async fn secure_unlock_page_offers_in_place_account_creation() {
     assert!(!body.contains("/unlock/generate"));
     assert!(!body.contains("recovery-phrase"));
     assert!(body.contains("name=\"redirect\" value=\"/following\""));
+    assert!(body.contains("href=\"/unlock?redirect=%2Ffollowing&amp;trust_server=true\""));
 
     let document = Html::parse_document(&body);
     let create_account_selector = Selector::parse("button[type='button']").unwrap();
@@ -2209,7 +2210,6 @@ async fn credential_export_requires_https_off_loopback() {
     let driver = server.driver();
 
     let page = driver.get("/unlock").await.text().await.unwrap();
-    assert!(page.contains("Account creation is disabled"));
     let document = Html::parse_document(&page);
     let create_account_selector = Selector::parse("button[type='button']").unwrap();
     let create_account = document

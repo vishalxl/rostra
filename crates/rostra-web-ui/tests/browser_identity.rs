@@ -369,7 +369,7 @@ async fn secrets_require_explicit_trust_and_browser_proofs_reject_extra_fields()
         StatusCode::UNPROCESSABLE_ENTITY
     );
     let page = driver
-        .get("/unlock?trust_server=true")
+        .get("/unlock?trust_server=true&redirect=%2Fmessages%3Fpeer%3Da%26other%3Db")
         .await
         .text()
         .await
@@ -393,7 +393,12 @@ async fn secrets_require_explicit_trust_and_browser_proofs_reject_extra_fields()
     );
     assert_eq!(
         document
-            .select(&scraper::Selector::parse("a[href='/unlock']").unwrap())
+            .select(
+                &scraper::Selector::parse(
+                    "a[href='/unlock?redirect=%2Fmessages%3Fpeer%3Da%26other%3Db']"
+                )
+                .unwrap()
+            )
             .count(),
         1
     );

@@ -326,6 +326,16 @@ async fn private_pages_require_this_sessions_secret_and_protect_all_responses() 
         let response = observer.get(path).await;
         assert_eq!(response.status(), StatusCode::FORBIDDEN);
         private_headers(&response);
+        let body = response.text().await.unwrap();
+        assert!(body.contains("Trust this server with my secret passphrase"));
+        let document = Html::parse_document(&body);
+        let prompt = Selector::parse("section[aria-labelledby='messages-sign-in-title']").unwrap();
+        let prompt = document.select(&prompt).next().unwrap();
+        let title = Selector::parse("h2#messages-sign-in-title").unwrap();
+        let title = prompt.select(&title).next().unwrap();
+        assert_eq!(title.text().collect::<String>(), "Private messages");
+        let action = Selector::parse("a[href='/unlock?redirect=%2Fmessages']").unwrap();
+        assert_eq!(prompt.select(&action).count(), 1);
     }
     let response = writer.get("/messages").await;
     assert_eq!(response.status(), StatusCode::OK);

@@ -149,13 +149,6 @@
   function recovery() {
     const field = document.querySelector("[data-browser-recovery]");
     if (field && ready) field.value = command({ command: "recover" }).phrase;
-    if (ready) {
-      for (const link of document.querySelectorAll('a[href="/messages"], a[href="/settings/messages"]')) {
-        link.removeAttribute("href");
-        link.setAttribute("aria-disabled", "true");
-        link.title = "Private messages require server-trusted sign-in.";
-      }
-    }
   }
 
   function connect(operation) {
@@ -190,7 +183,7 @@
           if (ready) throw new Error("Repeated signing handshake.");
           ready = true;
           failures = 0;
-          status("Browser signing is ready. Private messages require server-trusted sign-in.");
+          document.getElementById("identity-status")?.remove();
           recovery();
           return;
         }
@@ -227,7 +220,7 @@
   }
 
   function schedule(message) {
-    status(`${message} Retrying automatically…`, true);
+    if (failures >= 2) status(`${message} Retrying automatically…`, true);
     const delay = Math.min(30000, 1500 * 2 ** Math.min(failures++, 5));
     retry = setTimeout(restore, delay + Math.random() * delay / 4);
   }
@@ -245,7 +238,6 @@
       expectedGeneration = wrapped.generation;
       generation = wrapped.generation;
       readingStorage = false;
-      status("Restoring browser signing…");
       const session = await post("/identity/session", undefined, operation);
       try {
         await load(operation);

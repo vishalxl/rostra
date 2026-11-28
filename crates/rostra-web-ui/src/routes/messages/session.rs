@@ -6,7 +6,7 @@ use axum::response::{IntoResponse, Response};
 use rostra_core::id::RostraIdSecretKey;
 use tower_sessions::Session;
 
-use super::error_page;
+use super::{error_page, sign_in_required_page};
 use crate::SharedState;
 use crate::routes::unlock::session::UserSession;
 
@@ -31,25 +31,24 @@ impl FromRequestParts<SharedState> for MessageSession {
         parts: &mut request::Parts,
         state: &SharedState,
     ) -> Result<Self, Self::Rejection> {
-        let denied = || {
-            error_page(
-                StatusCode::FORBIDDEN,
-                "Private messages require server-trusted sign-in. Browser-only signing does not enable private messages.",
-            )
-        };
         let user = UserSession::from_request_parts(parts, state)
             .await
             .map_err(IntoResponse::into_response)?;
-        let secret = state.id_secret(user.session_token()).ok_or_else(denied)?;
-        let handle = state.client(user.id()).await.map_err(|_| denied())?;
+        let secret = state
+            .id_secret(user.session_token())
+            .ok_or_else(sign_in_required_page)?;
+        let handle = state
+            .client(user.id())
+            .await
+            .map_err(|_| sign_in_required_page())?;
         handle
             .client_ref()
-            .map_err(|_| denied())?
+            .map_err(|_| sign_in_required_page())?
             .require_dm_authority(secret)
-            .map_err(|_| denied())?;
+            .map_err(|_| sign_in_required_page())?;
         let session = Session::from_request_parts(parts, state)
             .await
-            .map_err(|_| denied())?;
+            .map_err(|_| sign_in_required_page())?;
         Ok(Self {
             user,
             secret,

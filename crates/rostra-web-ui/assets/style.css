@@ -1493,7 +1493,8 @@ emoji-picker {
   flex-basis: 100%;
 }
 
-.m-profileSummary__messageButton {
+.m-profileSummary__messageButton,
+.m-directMessages__signInLink {
   border: 1px solid var(--color-button-border);
   border-radius: var(--border-radius-std);
   background-color: var(--color-button-bg);
@@ -1501,7 +1502,8 @@ emoji-picker {
   background-image: none;
 }
 
-.m-profileSummary__messageButton:hover {
+.m-profileSummary__messageButton:hover,
+.m-directMessages__signInLink:hover {
   border-color: var(--color-button-border-hover);
   background-color: var(--color-button-bg-hover);
   color: var(--color-text-default);
@@ -1705,7 +1707,7 @@ emoji-picker {
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  height: 100dvh;
+  min-height: 100dvh;
   padding: 1rem;
   background: var(--color-bg-default);
 }
@@ -1745,29 +1747,22 @@ emoji-picker {
   display: none;
 }
 
-.o-unlockScreen__idLine {
-  display: flex;
-  flex-direction: row;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: 5pt;
+#identity-status:empty {
+  position: absolute;
 }
 
-.o-unlockScreen__id {
-  flex-grow: 1;
-}
-
+.o-unlockScreen__idLine,
 .o-unlockScreen__mnemonicLine {
   display: flex;
-  flex-wrap: wrap;
-  display: flex;
-  flex-direction: row;
   justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 5pt;
 }
 
+.o-unlockScreen__id,
 .o-unlockScreen__mnemonic {
   flex-grow: 1;
+  min-width: 0;
 }
 
 .o-unlockScreen__unlockLine {
@@ -1784,7 +1779,8 @@ emoji-picker {
   flex-shrink: 0;
 }
 
-.o-unlockScreen__unlockButtonIcon {
+.o-unlockScreen__unlockButtonIcon,
+.m-directMessages__signInLinkIcon {
   background: url('/assets/icons/right-to-bracket.svg') center/contain no-repeat;
 }
 
@@ -4039,6 +4035,11 @@ body.-keyboard-nav * {
   margin: 6rem auto;
   text-align: center;
   color: var(--color-text-muted);
+}
+
+.m-directMessages__signInLink {
+  display: inline-flex;
+  margin-top: 1rem;
 }
 
 .m-directMessages__availabilityWarning {

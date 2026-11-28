@@ -105,7 +105,7 @@ function harness({ phrase, id, moduleFails = false, storageFails = false, restor
   let destination;
   const field = { value: phrase, removeAttribute() { delete this.name; } };
   const trust = { checked: false, addEventListener() {} };
-  const status = { textContent: "", appendChild(node) { this.button = node; } };
+  let status = restore ? null : { textContent: "" };
   const listeners = {};
   const timers = new Map();
   const sockets = [];
@@ -122,13 +122,20 @@ function harness({ phrase, id, moduleFails = false, storageFails = false, restor
     addEventListener(name, callback) { if (name === "submit") submit = callback; },
   };
   const document = {
-    body: {},
+    body: { prepend(node) { status = node; } },
     querySelector: (selector) => selector === ".o-unlockScreen__form" && !restore ? form :
       selector === "[data-browser-recovery]" ? recovery : null,
     querySelectorAll: () => [],
     getElementById: () => status,
     addEventListener(name, callback) { listeners[name] = callback; },
-    createElement() { return { addEventListener(name, callback) { this[name] = callback; } }; },
+    createElement(tag) {
+      if (tag === "p") return {
+        setAttribute() {},
+        appendChild(node) { this.button = node; },
+        remove() { status = null; },
+      };
+      return { addEventListener(name, callback) { this[name] = callback; } };
+    },
   };
   const generation = "ab".repeat(32);
   const key = Array(32).fill(9);
@@ -165,7 +172,7 @@ function harness({ phrase, id, moduleFails = false, storageFails = false, restor
     fetch, clearTimeout(id) { timers.delete(id); },
     setTimeout(callback) { const id = Symbol(); timers.set(id, callback); return id; }, console,
   });
-  return { requests, values, field, status, connection, sockets, timers, listeners, recovery,
+  return { requests, values, field, get status() { return status; }, connection, sockets, timers, listeners, recovery,
     destination: () => destination,
     retry() { const [id, callback] = timers.entries().next().value; timers.delete(id); callback(); },
     submit: () => submit({ preventDefault() {}, stopImmediatePropagation() {} }) };
@@ -186,6 +193,7 @@ test("restored signing accepts one paired binary frame and rejects malformed fra
     const ui = harness({ id, restore: wrapped });
     const socket = await ui.connection;
     socket.onmessage({ data: '{"ready":true,"version":1}' });
+    assert.equal(ui.status, null);
     if (mode !== "unexpected") socket.onmessage({ data: header });
     if (mode === "repeated") socket.onmessage({ data: header });
     else socket.onmessage({ data: new ArrayBuffer(mode === "truncated" ? 1 : 0) });
@@ -286,10 +294,11 @@ test("transient session and module failures retry without reload or losing ciphe
     await settle();
     assert.equal(ui.values.size, 1);
     assert.equal(ui.timers.size, 1);
+    assert.equal(ui.status, null);
     ui.retry();
     const socket = await ui.connection;
     socket.onmessage({ data: '{"ready":true,"version":1}' });
-    assert.match(ui.status.textContent, /ready/);
+    assert.equal(ui.status, null);
     // A later reconnect with a loaded runtime must also retry transient failure.
     fails = true;
     socket.onclose({ code: 1006 });
@@ -379,7 +388,7 @@ test("missing, invalid and incompatible modules provide terminal diagnostics and
     ui.status.button.click();
     const socket = await ui.connection;
     socket.onmessage({ data: '{"ready":true,"version":1}' });
-    assert.match(ui.status.textContent, /ready/);
+    assert.equal(ui.status, null);
   }
 });
 

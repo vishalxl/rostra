@@ -64,11 +64,10 @@ async fn missing_module_does_not_prevent_native_web_ui_startup() {
     let page = axum::body::to_bytes(response.into_body(), 1024 * 1024)
         .await
         .unwrap();
-    assert!(
-        std::str::from_utf8(&page)
-            .unwrap()
-            .contains("Browser signing is unavailable")
-    );
+    let document = scraper::Html::parse_document(std::str::from_utf8(&page).unwrap());
+    let create_account = scraper::Selector::parse("button.o-unlockScreen__generateButton").unwrap();
+    let create_account = document.select(&create_account).next().unwrap();
+    assert!(create_account.value().attr("disabled").is_some());
 }
 
 #[tokio::test(flavor = "multi_thread")]

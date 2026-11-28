@@ -196,6 +196,26 @@ fn error_page(status: StatusCode, message: &str) -> Response {
     response
 }
 
+fn sign_in_required_page() -> Response {
+    let mut response = page(
+        html! {},
+        html! {
+            section ."m-directMessages__welcome" aria-labelledby="messages-sign-in-title" {
+                h2 id="messages-sign-in-title" { "Private messages" }
+                p { "Log in with “Trust this server with my secret passphrase” selected." }
+                a ."m-directMessages__signInLink u-button" href="/unlock?redirect=%2Fmessages" {
+                    span ."m-directMessages__signInLinkIcon u-buttonIcon" aria-hidden="true" {}
+                    "Log in"
+                }
+            }
+        },
+        true,
+        0,
+    );
+    *response.status_mut() = StatusCode::FORBIDDEN;
+    response
+}
+
 struct ConversationPanel {
     rows: Vec<(RostraId, String, usize)>,
     recipient_suggestions: Vec<RecipientSuggestion>,

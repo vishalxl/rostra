@@ -183,12 +183,26 @@ impl UiState {
         trust_server: bool,
     ) -> RequestResult<Markup> {
         let notification = notification.into();
-        let create_account_button = if self.recovery_transport_secure()
-            && self.browser_identity_available
-        {
+        let mode_switch = {
+            let mut query = url::form_urlencoded::Serializer::new(String::new());
+            if let Some(redirect) = redirect {
+                query.append_pair("redirect", redirect.as_str());
+            }
+            if !trust_server {
+                query.append_pair("trust_server", "true");
+            }
+            let query = query.finish();
+            if query.is_empty() {
+                "/unlock".to_owned()
+            } else {
+                format!("/unlock?{query}")
+            }
+        };
+        let can_create_account =
+            self.recovery_transport_secure() && self.browser_identity_available;
+        let create_account_button = if can_create_account {
             fragment::button("o-unlockScreen__generateButton", "Create Account")
                 .button_type("button")
-                .title("Generate an identity locally in this browser.")
                 .requires_js(true)
                 .call()
         } else {
@@ -196,6 +210,7 @@ impl UiState {
                 .button_type("button")
                 .disabled(true)
                 .title("Account creation requires the browser signing module and HTTPS or loopback-only access.")
+                .requires_js(true)
                 .call()
         };
         let content = html! {
@@ -213,20 +228,31 @@ impl UiState {
                     @if let Some(n) = notification {
                         (n)
                     }
-                    div ."o-unlockScreen__header"  {
+                    div ."o-unlockScreen__header" {
                         h4 { "Login to Rostra" }
-                        p { "Provide existing RostraID (public key) only to log in in read-only mode," }
-                        p { "Or import a secret passphrase locally. By default this browser signs for you; the server does not receive your identity secret." }
-                        p { "An encrypted copy stays in this browser, unlocked by a separate session key from the server. Signing works across pages and tabs while signed in. Private messages require explicit server trust." }
-                        p {
-                            "Create Account to generate a new Rostra identity. Save its recovery phrase in your password manager."
+                        p ."u-requiresJs"[!trust_server] {
+                            "Provide existing RostraID (public key) only to log in in read-only mode,"
+                        }
+                        p ."u-requiresJs"[!trust_server] {
+                            "or Rostra secret passphrase to log in normally."
+                        }
+                        @if !trust_server {
+                            noscript {
+                                p { "Use your Rostra ID (public key) for read-only access." }
+                            }
+                        }
+                        @if can_create_account {
+                            p ."u-requiresJs" {
+                                "Create Account to generate a new Rostra identity. Save its recovery phrase in your password manager."
+                            }
                         }
                     }
-                    div."o-unlockScreen__idLine" {
+                    div ."o-unlockScreen__idLine" {
                         input ."o-unlockScreen__id"
-                            type="username"
+                            type="text"
                             name="username"
                             placeholder="Id (Public Key)"
+                            aria-label="Rostra ID"
                             autocomplete="username"
                             title="Id is a single, long string of characters encoding your public identifier"
                             value=(current_rostra_id.map(|id| id.to_string()).unwrap_or_default())
@@ -234,18 +260,21 @@ impl UiState {
                             {}
                         (fragment::button("o-unlockScreen__unlockButton", "Login").call())
                     }
-                    div."o-unlockScreen__mnemonicLine" {
+                    div ."o-unlockScreen__mnemonicLine" ."u-requiresJs"[!trust_server] {
                         input ."o-unlockScreen__mnemonic"
+                            id="unlock-phrase"
                             type="password"
-                             name=[trust_server.then_some("password")]
+                            name=[trust_server.then_some("password")]
                             autocomplete="current-password"
                             placeholder="Mnemonic (Secret Key) - if empty, read-only mode"
+                            aria-label="Recovery phrase (blank for read-only)"
                             title="The mnemonic is a 24-word phrase encoding your identity's secret key"
-                            { }
+                            {}
                         (fragment::button("o-unlockScreen__roButton", "Clear\u{a0}secret")
                             .button_type("button")
-                            .onclick("document.querySelector('.o-unlockScreen__mnemonic').value = '';")
+                            .onclick("document.getElementById('unlock-phrase').value = '';")
                             .title("Clear the mnemonic to login in read-only mode")
+                            .requires_js(true)
                             .call())
                     }
                     div ."o-unlockScreen__unlockLine" {
@@ -253,31 +282,25 @@ impl UiState {
                     }
                     @if trust_server {
                         input type="hidden" name="trust_server" value="true" {}
-                        p { "Server-trusted sign-in: this form sends your secret passphrase to the server." }
-                        a href="/unlock" { "Cancel server trust and return to browser-only sign-in" }
+                        p {
+                            "Logging in sends your secret passphrase to this server."
+                        }
+                        a href=(mode_switch) { "Use browser-only login instead" }
                     } @else {
-                        label {
+                        label ."u-requiresJs" {
                             input type="checkbox" id="trust-server" name="trust_server" value="true" {}
                             " Trust this server with my secret passphrase"
                         }
                     }
-                    p { "Optional higher-trust mode sends the secret to this server and enables private messages. It is never enabled automatically." }
                     noscript {
-                        p { "Browser-held signing requires JavaScript and WebAssembly." }
                         @if !trust_server {
-                            a href="/unlock?trust_server=true" { "Explicitly use server-trusted sign-in without JavaScript" }
+                            a href=(mode_switch) { "Trust this server with my secret passphrase" }
                         }
                     }
-                    p id="identity-status" role="status" aria-live="polite" {
-                        @if !self.browser_identity_available {
-                            "Browser signing is unavailable: the server's WASM module is missing. Build with just build-browser-identity and rebuild/restart, or use the Nix package. Read-only and explicit server-trusted sign-in remain available."
-                        }
-                    }
+                    p id="identity-status" role="status" aria-live="polite" {}
                 }
-                @if !self.recovery_transport_secure() {
-                    p ."o-unlockScreen_notice" {
-                        "Account creation is disabled because this server is not configured for HTTPS or loopback-only access."
-                    }
+                @if self.browser_identity_available && !self.recovery_transport_secure() {
+                    p ."o-unlockScreen_notice" { "Creating an account requires HTTPS or loopback access." }
                 }
             }
         };
