@@ -18,7 +18,7 @@ function job_cargo() {
     nix build -L .#ci.webUiJavascript
 
     selfci step start "cargo.lock up to date"
-    if ! cargo update --workspace --locked -q; then
+    if ! nix develop -c cargo update --workspace --locked -q; then
       selfci step fail
     fi
 
@@ -43,10 +43,10 @@ function job_core_features() {
 }
 
 function job_client_release() {
-    selfci step start "rostra-client release artifacts"
-    if ! just check-client-release; then
-      selfci step fail
-    fi
+  selfci step start "rostra-client release artifacts"
+  if ! nix develop -c just check-client-release; then
+    selfci step fail
+  fi
 }
 
 case "$SELFCI_JOB_NAME" in

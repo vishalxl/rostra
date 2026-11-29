@@ -273,7 +273,8 @@ fn preflight(
                 }
                 return Ok((width, height, count, plays, default_included));
             }
-            // Color/orientation transforms are explicitly excluded for animation.
+            // Color/orientation transforms are explicitly excluded for
+            // animation.
             b"PLTE" => {
                 if palette_entries.is_some()
                     || seen_idat

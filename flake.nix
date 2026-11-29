@@ -5,7 +5,15 @@
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
     nixpkgs-agent-browser.url = "github:NixOS/nixpkgs/nixos-unstable";
     flake-utils.url = "github:numtide/flake-utils";
-    flakebox.url = "github:rustshop/flakebox?rev=35d966d748541a1bbc96ba7c75bfca8678b43d95";
+    # Flakebox's Fenix pin still ships Rust 1.98.1.
+    fenix = {
+      url = "github:nix-community/fenix?rev=609e13405ef28bce28bde1715bed15f6585e8ef5";
+      inputs.nixpkgs.follows = "flakebox/nixpkgs";
+    };
+    flakebox = {
+      url = "github:rustshop/flakebox?rev=e636b157992d950f0a07b2feed787d9ae9f5ee9a";
+      inputs.fenix.follows = "fenix";
+    };
 
     bundlers = {
       url = "github:NixOS/bundlers";
@@ -21,6 +29,7 @@
       flake-utils,
       flakebox,
       bundlers,
+      ...
     }:
     {
       bundlers = bundlers.bundlers;

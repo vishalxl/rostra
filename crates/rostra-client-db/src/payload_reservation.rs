@@ -70,7 +70,7 @@ impl AdmissionLedger {
     /// Invalidate completed author sweeps before changing logical usage or
     /// leases.
     pub(crate) fn invalidate_pressure(&self) {
-        let _ = self.pressure_revision.fetch_update(
+        let _ = self.pressure_revision.try_update(
             std::sync::atomic::Ordering::Relaxed,
             std::sync::atomic::Ordering::Relaxed,
             |revision| Some(revision.saturating_add(1)),

@@ -878,8 +878,8 @@ impl LatestEventValue for IdSocialProfileRecord {
     Decode,
     Serialize,
     Clone,
-    // Note: needs to be default so we can track number of replies even before we get what was
-    // replied to
+    // Note: needs to be default so we can track number of replies even before
+    // we get what was replied to
     Default,
 )]
 pub struct SocialPostRecord {

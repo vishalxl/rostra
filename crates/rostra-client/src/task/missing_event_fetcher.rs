@@ -90,7 +90,8 @@ impl MissingRetryPolicy {
 
 #[derive(Clone)]
 pub struct MissingEventFetcher {
-    // Notably, we want to shutdown when db disconnects, so let's not keep references to it here
+    // Notably, we want to shutdown when db disconnects, so let's not keep
+    // references to it here
     client: crate::client::ClientHandle,
     networking: Arc<ClientNetworking>,
     self_id: RostraId,

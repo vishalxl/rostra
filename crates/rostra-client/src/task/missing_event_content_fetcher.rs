@@ -28,7 +28,8 @@ fn calculate_backoff_secs(attempt_count: u16) -> u64 {
 
 #[derive(Clone)]
 pub struct MissingEventContentFetcher {
-    // Notably, we want to shutdown when db disconnects, so let's not keep references to it here
+    // Notably, we want to shutdown when db disconnects, so let's not keep
+    // references to it here
     client: crate::client::ClientHandle,
     networking: std::sync::Arc<ClientNetworking>,
     self_id: RostraId,

@@ -215,7 +215,8 @@ async fn public_attachments_exact_policy_and_complete_preflight() -> anyhow::Res
         (body("image/webp", WEBP), false),
         (body("video/mp4", &[1]), false),
         // Malformed/trailing and unsupported/nonminimal inputs remain distinct
-        // reader outcomes, but all count as skipped in this candidate traversal.
+        // reader outcomes, but all count as skipped in this candidate
+        // traversal.
         (
             EventContentRaw::new(b"\xa2\x61m\x78\x18application/octet-stream\x61d\x81".to_vec()),
             false,

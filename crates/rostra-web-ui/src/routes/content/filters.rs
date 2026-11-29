@@ -385,7 +385,8 @@ where
                     self.inner.emit(Event::Symbol(s)).await
                 }
             }
-            // Escape events are markers for escaped characters, skip them in alt text
+            // Escape events are markers for escaped characters, skip them in
+            // alt text
             Event::Escape => {
                 if self.container_stack.last().is_some_and(|t| {
                     t.as_ref().is_some_and(|t| {

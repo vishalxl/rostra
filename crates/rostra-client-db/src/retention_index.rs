@@ -148,7 +148,7 @@ impl Database {
     fn invalidate_retention_scans(&self) -> DbResult<()> {
         self.payload_admission
             .retention_revision
-            .fetch_update(
+            .try_update(
                 std::sync::atomic::Ordering::Relaxed,
                 std::sync::atomic::Ordering::Relaxed,
                 |revision| revision.checked_add(1),
