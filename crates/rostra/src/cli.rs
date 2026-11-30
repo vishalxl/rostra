@@ -97,15 +97,18 @@ pub struct WebUiOpts {
     pub max_clients: usize,
 
     #[arg(long)]
+    #[cfg_attr(not(unix), arg(hide = true))]
     pub skip_xdg_open: bool,
 
-    /// Listen address
-    ///
-    /// Either a socket addr (TCP) or a path (Unix socket)
+    /// TCP socket address to listen on
+    #[cfg_attr(
+        unix,
+        arg(help = "TCP socket address or Unix socket path to listen on")
+    )]
     #[arg(long, short, default_value = "[::1]:3377", env = "ROSTRA_LISTEN")]
     pub listen: BindAddr,
 
-    /// Set SO_REUSEPORT
+    /// Set SO_REUSEPORT on Unix
     #[arg(long, env = "ROSTRA_REUSEPORT", default_value = "true")]
     pub reuseport: bool,
 

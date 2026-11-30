@@ -19,7 +19,6 @@ bytes = { workspace = true }
 directories = { workspace = true }
 futures = { workspace = true }
 futures-util = { workspace = true }
-duct = { workspace = true }
 iroh = { workspace = true, default-features = false }
 snafu = { workspace = true }
 rostra-core = { workspace = true }
@@ -37,3 +36,6 @@ tracing-subscriber = { workspace = true }
 clap = { workspace = true }
 serde_json = { workspace = true }
 serde = { workspace = true }
+
+[target.'cfg(unix)'.dependencies]
+duct = { workspace = true }

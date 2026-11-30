@@ -4,11 +4,13 @@ mod payload_retention;
 mod payload_retention_tests;
 
 use std::io;
+#[cfg(unix)]
 use std::net::SocketAddr;
 use std::time::Duration;
 
 use clap::Parser;
 use cli::{Opts, make_web_opts};
+#[cfg(unix)]
 use duct::cmd;
 use futures::future::pending;
 use rostra_client::Client;
@@ -18,13 +20,14 @@ use rostra_client_db::{Database, DbError};
 use rostra_core::id::RostraIdSecretKey;
 use rostra_p2p::RpcError;
 use rostra_p2p::connection::Connection;
-use rostra_util_bind_addr::BindAddr;
 use rostra_util_error::{BoxedError, FmtCompact as _};
 use rostra_web_ui::{WebUiServerError, run_ui};
 use snafu::{FromString, ResultExt, Snafu, Whatever};
 use tokio::time::Instant;
+use tracing::info;
 use tracing::level_filters::LevelFilter;
-use tracing::{info, warn};
+#[cfg(unix)]
+use tracing::warn;
 use tracing_subscriber::EnvFilter;
 
 pub const PROJECT_NAME: &str = "rostra";
@@ -61,6 +64,7 @@ pub enum CliError {
 pub type CliResult<T> = std::result::Result<T, CliError>;
 
 /// Wait for a TCP port to become available, with retries.
+#[cfg(unix)]
 async fn wait_for_port(addr: SocketAddr) {
     use tracing::debug;
 
@@ -80,6 +84,7 @@ async fn wait_for_port(addr: SocketAddr) {
 }
 
 /// Spawn a task that waits for the port to open, then opens the browser.
+#[cfg(unix)]
 fn spawn_open_browser(addr: SocketAddr) {
     tokio::spawn(async move {
         wait_for_port(addr).await;
@@ -238,12 +243,11 @@ async fn handle_cmd(opts: Opts) -> CliResult<serde_json::Value> {
             })?;
             let ui_opts = make_web_opts(opts.global.data_dir(), web_opts);
 
-            if !web_opts.skip_xdg_open {
-                // For unix sockets, we can't easily determine a URL to open, so
-                // skip xdg-open
-                if let BindAddr::Tcp(addr) = &ui_opts.listen {
-                    spawn_open_browser(*addr);
-                }
+            #[cfg(unix)]
+            if !web_opts.skip_xdg_open
+                && let Some(addr) = ui_opts.listen.tcp_addr()
+            {
+                spawn_open_browser(addr);
             }
 
             run_ui(ui_opts, clients).await.context(WebUiServerSnafu)?;

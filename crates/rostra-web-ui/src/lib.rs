@@ -33,7 +33,9 @@ use rostra_util_bind_addr::BindAddr;
 use rostra_util_error::WhateverResult;
 use routes::cache_control;
 use snafu::{ResultExt as _, Snafu, Whatever, ensure};
-use tokio::net::{TcpListener, TcpSocket, UnixListener};
+#[cfg(unix)]
+use tokio::net::UnixListener;
+use tokio::net::{TcpListener, TcpSocket};
 use tokio::signal;
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
@@ -348,6 +350,8 @@ fn tcp_listener(
     Ok(socket.listen(1024)?)
 }
 
+/// Remove any existing file at the path and bind a Unix domain socket there.
+#[cfg(unix)]
 pub async fn get_unix_listener(path: &Path) -> ServerResult<UnixListener> {
     // Remove existing socket file if it exists
     if path.exists() {
@@ -489,15 +493,17 @@ fn build_router(state: SharedState, assets: Option<Arc<StaticAssets>>) -> Router
 /// [`UiServer::shutdown`] to stop it, or drop the handle
 /// to trigger shutdown automatically.
 pub async fn start_ui(opts: Opts, clients: MultiClient) -> ServerResult<UiServer> {
-    let BindAddr::Tcp(addr) = &opts.listen else {
-        panic!("start_ui only supports TCP addresses; use run_ui for Unix sockets");
-    };
+    let addr = opts
+        .listen
+        .tcp_addr()
+        .expect("start_ui only supports TCP addresses; use run_ui for Unix sockets");
 
     let (state, assets, session_layer) = build_state_and_session(&opts, clients).await?;
 
     let mut inherited = ListenFd::from_env();
-    let listener = tcp_listener(*addr, opts.reuseport, &mut inherited)?;
+    let listener = tcp_listener(addr, opts.reuseport, &mut inherited)?;
     let local_addr = listener.local_addr()?;
+    #[cfg(unix)]
     let unix_listener = if rostra_util::is_rostra_dev_mode_set() {
         inherited
             .take_unix_listener(1)?
@@ -540,16 +546,16 @@ pub async fn start_ui(opts: Opts, clients: MultiClient) -> ServerResult<UiServer
         )
         .with_graceful_shutdown(shutdown.clone());
 
+        #[cfg(unix)]
         if let Some(unix_listener) = unix_listener {
             let addr = unix_listener.local_addr()?;
             info!(target: LOG_TARGET, listen = ?addr, "Starting Unix socket server");
             let unix = axum::serve(unix_listener, router.into_make_service())
                 .with_graceful_shutdown(shutdown);
             tokio::try_join!(async { tcp.await }, async { unix.await })?;
-            Ok(())
-        } else {
-            tcp.await
+            return Ok(());
         }
+        tcp.await
     });
 
     Ok(UiServer {
@@ -559,6 +565,7 @@ pub async fn start_ui(opts: Opts, clients: MultiClient) -> ServerResult<UiServer
     })
 }
 
+/// Serve the web UI on the configured address until the shutdown signal.
 pub async fn run_ui(opts: Opts, clients: MultiClient) -> ServerResult<()> {
     match &opts.listen {
         BindAddr::Tcp(_) => {
@@ -566,6 +573,7 @@ pub async fn run_ui(opts: Opts, clients: MultiClient) -> ServerResult<()> {
             shutdown_signal().await;
             Ok(server.shutdown().await?)
         }
+        #[cfg(unix)]
         BindAddr::Unix(path) => {
             let (state, assets, session_layer) = build_state_and_session(&opts, clients).await?;
 
