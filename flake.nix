@@ -41,17 +41,28 @@
         agentBrowser = nixpkgs-agent-browser.legacyPackages.${system}.agent-browser;
         projectName = "rostra";
 
-        flakeboxLib = flakebox.lib.mkLib pkgs {
-          config = {
-            github.ci.buildOutputs = [ ".#ci.${projectName}" ];
-            just.importPaths = [ "justfile.rostra.just" ];
-            just.rules.watch.enable = false;
-            linker.mold.enable = true;
-            linker.wild.enable = false;
-            toolchain.channel = "stable";
-            rust.rustfmt.enable = false;
-          };
-        };
+        flakeboxLib =
+          (flakebox.lib.mkLib pkgs {
+            config = {
+              github.ci.buildOutputs = [ ".#ci.${projectName}" ];
+              just.importPaths = [ "justfile.rostra.just" ];
+              just.rules.watch.enable = false;
+              linker.mold.enable = true;
+              linker.wild.enable = false;
+              toolchain.channel = "stable";
+              rust.rustfmt.enable = false;
+            };
+          }).overrideScope
+            (
+              _final: prev: {
+                fenix = import ./nix/checked-fenix.nix {
+                  inherit (prev) fenix;
+                  inherit (pkgs) lib;
+                  inherit (pkgs.stdenv.hostPlatform) isLinux;
+                  inherit system;
+                };
+              }
+            );
 
         toolchainArgs = {
           # extraRustFlags = "-Z threads=0";
@@ -59,13 +70,19 @@
 
         stdToolchains = (flakeboxLib.mkStdToolchains (toolchainArgs // { }));
 
-        toolchainAll = (
-          flakeboxLib.mkFenixToolchain (
-            toolchainArgs
-            // {
-              targets = pkgs.lib.getAttrs [ "default" "wasm32-unknown" ] (flakeboxLib.mkStdTargets { });
-            }
-          )
+        wasmToolchainArgs = toolchainArgs // {
+          targets = pkgs.lib.getAttrs [ "default" "wasm32-unknown" ] (flakeboxLib.mkStdTargets { });
+        };
+
+        toolchainAll = flakeboxLib.mkFenixToolchain wasmToolchainArgs;
+        wasmToolchain = flakeboxLib.mkFenixToolchain (
+          wasmToolchainArgs
+          // {
+            components = [
+              "cargo"
+              "rustc"
+            ];
+          }
         );
 
         buildPaths = [
@@ -79,7 +96,7 @@
           paths = buildPaths;
         };
 
-        browserIdentityWasm = toolchainAll.craneLib.buildPackage {
+        browserIdentityWasm = wasmToolchain.craneLib.buildPackage {
           pname = "rostra-browser-identity-wasm";
           src = buildSrc;
           cargoExtraArgs = "--package rostra-browser-identity --target wasm32-unknown-unknown";
