@@ -8,65 +8,153 @@ use std::collections::BTreeSet;
 use maud::{Markup, html};
 use rostra_core::event::PersonaTag;
 
-/// Render the shared timeline navigation frame around page-specific tabs.
-pub(crate) fn timeline_tab_bar(
-    id: Option<&str>,
-    badge_counts: Option<&str>,
-    history_back: bool,
-    tabs: Markup,
-) -> Markup {
-    html! {
-        div id=[id] ."o-mainBarTimeline__tabs"
-            x-data=[badge_counts]
-            "@badges:updated.window"=[badge_counts.map(|_| "onUpdate($event.detail)")]
-        {
-            a ."o-mainBarTimeline__back"
-                href="/"
-                onclick=[history_back.then_some("history.back(); return false;")]
-                aria-label="Back"
-                title="Back"
-            {
-                span ."o-mainBarTimeline__tabIcon -back" aria-hidden="true" {}
-            }
-            (tabs)
+use super::timeline::PendingCounts;
+
+/// A primary destination shown in the left navigation rail.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Destination {
+    Following,
+    Network,
+    News,
+    Notifications,
+    Shoutbox,
+    Messages,
+}
+
+impl Destination {
+    pub(crate) const ALL: [Self; 6] = [
+        Self::Following,
+        Self::Network,
+        Self::News,
+        Self::Notifications,
+        Self::Shoutbox,
+        Self::Messages,
+    ];
+
+    /// Stable token used for CSS icon classes and the Alpine badge component.
+    pub(crate) fn key(self) -> &'static str {
+        match self {
+            Self::Following => "followees",
+            Self::Network => "network",
+            Self::News => "news",
+            Self::Notifications => "notifications",
+            Self::Shoutbox => "shoutbox",
+            Self::Messages => "messages",
+        }
+    }
+
+    pub(crate) fn path(self) -> &'static str {
+        match self {
+            Self::Following => "/following",
+            Self::Network => "/network",
+            Self::News => "/news",
+            Self::Notifications => "/notifications",
+            Self::Shoutbox => "/shoutbox",
+            Self::Messages => "/messages",
+        }
+    }
+
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Following => "Following",
+            Self::Network => "Network",
+            Self::News => "News",
+            Self::Notifications => "Notifications",
+            Self::Shoutbox => "Shoutbox",
+            Self::Messages => "Messages",
+        }
+    }
+
+    /// Whether this destination can display an unread count.
+    pub(crate) fn has_badge(self) -> bool {
+        matches!(self, Self::Notifications | Self::Shoutbox | Self::Messages)
+    }
+
+    pub(crate) fn count(self, counts: &PendingCounts) -> usize {
+        match self {
+            Self::Following => counts.followees,
+            Self::Network => counts.network,
+            // News ranks posts rather than accumulating unread items.
+            Self::News => 0,
+            Self::Notifications => counts.notifications,
+            Self::Shoutbox => counts.shoutbox,
+            Self::Messages => counts.messages,
         }
     }
 }
 
-/// Render the shared timeline destinations with static or live unread badges.
+/// Render the shared timeline destinations in the left navigation column.
 ///
-/// Live callers supply the surrounding `badgeCounts` Alpine component. Private
-/// pages can use ordinary server counts without opening an updates connection.
-pub(crate) fn timeline_tab_links(
-    active: &str,
-    counts: super::timeline::PendingCounts,
+/// A desktop list is always visible above the mobile breakpoint. Narrow
+/// screens get a no-JavaScript disclosure instead, so the links never push the
+/// reading column below the fold by default.
+///
+/// Live callers supply counts for the surrounding `badgeCounts` Alpine
+/// component. Private pages can use ordinary server counts without opening an
+/// updates connection.
+pub(crate) fn timeline_destination_group(
+    active: Option<Destination>,
+    counts: PendingCounts,
     live: bool,
+    feed_url: Option<&str>,
+) -> Markup {
+    let badge_data = live.then(|| {
+        format!(
+            "badgeCounts({{ followees: {}, network: {}, notifications: {}, shoutbox: {}, messages: {} }})",
+            counts.followees,
+            counts.network,
+            counts.notifications,
+            counts.shoutbox,
+            counts.messages
+        )
+    });
+    html! {
+        div ."o-appNavGroup"
+            x-data=[badge_data.as_deref()]
+            "@badges:updated.window"=[live.then_some("onUpdate($event.detail)")]
+        {
+            nav ."o-appNav" ."-desktop" aria-label="Timeline destinations" {
+                h2 ."o-appNav__heading" { "Browse" }
+                (timeline_destination_rows(active, counts, live, feed_url))
+            }
+            details ."o-appNavDisclosure" {
+                summary ."o-appNavDisclosure__summary" {
+                    span ."o-appNavDisclosure__chevron" aria-hidden="true" {}
+                    span ."o-appNavDisclosure__label" { "Menu" }
+                    span ."o-appNavDisclosure__current" { (active.map_or("Menu", Destination::label)) }
+                }
+                nav ."o-appNav" ."-mobile" aria-label="Timeline destinations" {
+                    (timeline_destination_rows(active, counts, live, feed_url))
+                }
+            }
+        }
+    }
+}
+
+fn timeline_destination_rows(
+    active: Option<Destination>,
+    counts: PendingCounts,
+    live: bool,
+    feed_url: Option<&str>,
 ) -> Markup {
     html! {
-        @for (key, path, label, count) in [
-            ("followees", "/following", "Following", counts.followees),
-            ("network", "/network", "Network", counts.network),
-            ("news", "/news", "News", 0),
-            ("notifications", "/notifications", "Notifications", counts.notifications),
-            ("shoutbox", "/shoutbox", "Shoutbox", counts.shoutbox),
-            ("messages", "/messages", "Messages", counts.messages),
-        ] {
-            a .(format!("o-mainBarTimeline__{key}"))
-                ."-active"[active == key]
-                ."-pending"[count > 0 && matches!(key, "notifications" | "shoutbox" | "messages")]
-                href=(path)
-                aria-current=[(active == key).then_some("page")]
-                ":class"=[(live && matches!(key, "notifications" | "shoutbox" | "messages"))
-                    .then(|| format!("{{ '-pending': {key} > 0 }}"))]
+        @for destination in Destination::ALL {
+            @let key = destination.key();
+            @let label = destination.label();
+            @let count = destination.count(&counts);
+            @let has_badge = destination.has_badge();
+            @let is_active = active == Some(destination);
+            a ."o-appNav__item"
+                ."-active"[is_active]
+                ."-pending"[count > 0 && has_badge]
+                href=(destination.path())
+                aria-current=[is_active.then_some("page")]
+                ":class"=[(live && has_badge).then(|| format!("{{ '-pending': {key} > 0 }}"))]
             {
-                span ."o-mainBarTimeline__tabIcon" .(format!("-{key}")) aria-hidden="true" {}
-                span ."o-mainBarTimeline__tabLabel" { (label) }
-                @if key != "news" {
-                    span .(if key == "notifications" {
-                        "o-mainBarTimeline__pendingNotifications"
-                    } else {
-                        "o-mainBarTimeline__newCount"
-                    })
+                span ."o-appNav__icon" .(format!("-{key}")) aria-hidden="true" {}
+                span ."o-appNav__label" { (label) }
+                @if destination != Destination::News {
+                    span ."o-appNav__count"
                         x-text=[live.then(|| format!("formatCount({key})"))]
                     {
                         @if count > 0 {
@@ -75,6 +163,12 @@ pub(crate) fn timeline_tab_links(
                         }
                     }
                 }
+            }
+        }
+        @if let Some(url) = feed_url {
+            a ."o-appNav__item" ."-feed" href=(url) title="Atom feed" aria-label="Atom feed" {
+                span ."o-appNav__icon" ."-feed" aria-hidden="true" {}
+                span ."o-appNav__label" { "Feed" }
             }
         }
     }
