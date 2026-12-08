@@ -197,6 +197,7 @@ async fn navigation_destinations_have_icons_and_accessible_labels_without_javasc
         ),
         (".o-topNav__item[href='/settings/profile']", "Settings"),
         (".o-appNav__item[href='/following']", "Following"),
+        (".o-appNav__item[href='/following/mutual']", "Mutual follow"),
         (".o-appNav__item[href='/network']", "Network"),
         (".o-appNav__item[href='/news']", "News"),
         (".o-appNav__item[href='/notifications']", "Notifications"),
@@ -234,6 +235,32 @@ async fn navigation_destinations_have_icons_and_accessible_labels_without_javasc
             .next()
             .is_some(),
         "the dynamic notification count should remain inside the link's accessible name"
+    );
+
+    assert_link_precedes(&document, "/following", "/following/mutual");
+    assert_link_precedes(&document, "/following/mutual", "/network");
+
+    let response = driver.get("/following/mutual").await;
+    assert_eq!(response.status(), 200);
+    let mutual_document = Html::parse_document(&response.text().await.unwrap());
+    assert!(
+        mutual_document
+            .select(
+                &Selector::parse(
+                    ".o-appNav__item.-active[href='/following/mutual'][aria-current='page']"
+                )
+                .unwrap()
+            )
+            .next()
+            .is_some(),
+        "mutual follow should be the active destination on its page"
+    );
+    assert!(
+        mutual_document
+            .select(&Selector::parse(".o-appNav__item.-active[href='/following']").unwrap())
+            .next()
+            .is_none(),
+        "following should not be active on the mutual follow page"
     );
 
     for path in [

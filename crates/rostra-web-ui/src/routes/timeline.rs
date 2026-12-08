@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use axum::Form;
@@ -91,6 +91,36 @@ pub async fn get_followees(
                 &session,
                 &mut cookies,
                 TimelineMode::Followees,
+                is_ajax,
+                None,
+                None,
+            )
+            .await?,
+    ))
+}
+
+pub async fn get_mutual(
+    state: State<SharedState>,
+    session: UserSession,
+    mut cookies: Cookies,
+    AjaxRequest(is_ajax): AjaxRequest,
+    Query(form): Query<TimelinePaginationInput>,
+) -> RequestResult<impl IntoResponse> {
+    let pagination = form.ts.and_then(|ts| {
+        form.event_id
+            .map(|event_id| TimelineCursor::EventTime(EventPaginationCursor { ts, event_id }))
+    });
+    Ok(Maud(
+        state
+            .render_timeline_page(
+                TimelineNavbar::SelfTimeline {
+                    hide_new_post_form: false,
+                    show_news_post_form: false,
+                },
+                pagination,
+                &session,
+                &mut cookies,
+                TimelineMode::Mutual,
                 is_ajax,
                 None,
                 None,
@@ -755,7 +785,10 @@ impl UiState {
             TimelineMode::Profile(_) | TimelineMode::News => {
                 Ok((PendingCounts::default(), NotificationDebugInfo::default()))
             }
-            TimelineMode::Followees | TimelineMode::Network | TimelineMode::Notifications => {
+            TimelineMode::Followees
+            | TimelineMode::Mutual
+            | TimelineMode::Network
+            | TimelineMode::Notifications => {
                 let rostra_id = client.rostra_id();
                 let latest_cursor = client
                     .db()
@@ -768,6 +801,7 @@ impl UiState {
                         TimelineMode::Followees => {
                             cookies.save_followees_last_seen(rostra_id, cursor)
                         }
+                        TimelineMode::Mutual => {} // do not advance Following's last-seen
                         TimelineMode::Network => cookies.save_network_last_seen(rostra_id, cursor),
                         TimelineMode::Notifications => {
                             cookies.save_notifications_last_seen(rostra_id, cursor)
@@ -1151,6 +1185,7 @@ impl TimelineCursor {
 #[derive(Copy, Clone, PartialEq, Eq, Hash, Debug)]
 pub(crate) enum TimelineMode {
     Followees,
+    Mutual,
     Network,
     News,
     Notifications,
@@ -1161,6 +1196,7 @@ impl TimelineMode {
     fn to_path(self) -> String {
         match self {
             TimelineMode::Followees => "/following".to_string(),
+            TimelineMode::Mutual => "/following/mutual".to_string(),
             TimelineMode::Network => "/network".to_string(),
             TimelineMode::News => "/news".to_string(),
             TimelineMode::Notifications => "/notifications".to_string(),
@@ -1171,6 +1207,7 @@ impl TimelineMode {
     fn active(&self) -> Option<fragment::Destination> {
         match self {
             TimelineMode::Followees => Some(fragment::Destination::Following),
+            TimelineMode::Mutual => Some(fragment::Destination::Mutual),
             TimelineMode::Network => Some(fragment::Destination::Network),
             TimelineMode::News => Some(fragment::Destination::News),
             TimelineMode::Notifications => Some(fragment::Destination::Notifications),
@@ -1181,6 +1218,7 @@ impl TimelineMode {
     fn label(&self) -> &'static str {
         match self {
             TimelineMode::Followees => "Following",
+            TimelineMode::Mutual => "Mutual follow",
             TimelineMode::Network => "Network",
             TimelineMode::News => "News",
             TimelineMode::Notifications => "Notifications",
@@ -1240,6 +1278,22 @@ impl TimelineMode {
         self,
         client: &ClientRef<'_>,
     ) -> Box<dyn Fn(&SocialPostRecord<SocialPost>) -> bool + Send + Sync + 'static> {
+        fn author_matches_followees(
+            self_id: RostraId,
+            followees: HashMap<RostraId, PersonasTagsSelector>,
+        ) -> Box<dyn Fn(&SocialPostRecord<SocialPost>) -> bool + Send + Sync + 'static> {
+            Box::new(move |post: &SocialPostRecord<SocialPost>| {
+                post.author != self_id
+                    && followees.get(&post.author).is_some_and(|selector| {
+                        let tags = post.content.persona_tags();
+                        if tags.is_empty() {
+                            return true;
+                        }
+                        selector.matches_tags(&tags)
+                    })
+            })
+        }
+
         let self_id = client.rostra_id();
         match self {
             TimelineMode::Followees => {
@@ -1249,16 +1303,23 @@ impl TimelineMode {
                     .await
                     .into_iter()
                     .collect();
-                Box::new(move |post: &SocialPostRecord<SocialPost>| {
-                    post.author != self_id
-                        && followees.get(&post.author).is_some_and(|selector| {
-                            let tags = post.content.persona_tags();
-                            if tags.is_empty() {
-                                return true;
-                            }
-                            selector.matches_tags(&tags)
-                        })
-                })
+                author_matches_followees(self_id, followees)
+            }
+            TimelineMode::Mutual => {
+                let followers: HashSet<RostraId> = client
+                    .db()
+                    .get_followers(self_id)
+                    .await
+                    .into_iter()
+                    .collect();
+                let followees: HashMap<RostraId, PersonasTagsSelector> = client
+                    .db()
+                    .get_followees(self_id)
+                    .await
+                    .into_iter()
+                    .filter(|(id, _)| followers.contains(id))
+                    .collect();
+                author_matches_followees(self_id, followees)
             }
             TimelineMode::Network => Box::new(
                 // TODO: actually verify against extended followees

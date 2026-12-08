@@ -87,13 +87,16 @@ layout stacks and the main column takes the available width.
 
 The left column carries the six timeline destinations (Following, Network, News,
 Notifications, Shoutbox, Messages) as icon-and-label links with right-aligned
-unread counts. They are ordinary navigation links, not a client-only tab widget.
-On narrow screens they collapse into a no-JavaScript “Menu” disclosure so the
-reading column stays above the fold; the desktop list is hidden there. Profile
-pages add an Atom feed row. Settings pages keep only their own grouped settings
-navigation (with the Back link) in the left column and omit the destination
-list. The reading surface uses a plain page heading rather than a sticky
-destination strip.
+unread counts. "Mutual follow" is rendered as a nested sub-link under Following
+(`/following/mutual`) — it is a filtered view, not a seventh top-level destination.
+They are ordinary navigation links, not a client-only tab widget. On narrow screens
+they collapse into a no-JavaScript “Menu” disclosure so the reading column stays
+above the fold; the desktop list is hidden there. Nested sub-links are part of the
+same rendered list but are excluded from the numeric keyboard shortcuts (the 1–6
+keys keep targeting the six top-level destinations). Profile pages add an Atom feed
+row. Settings pages keep only their own grouped settings navigation (with the Back
+link) in the left column and omit the destination list. The reading surface uses a
+plain page heading rather than a sticky destination strip.
 
 The timeline is one bordered reading surface with lightly separated entries,
 not a grid of detached cards. Spacing mixes `rem`, `em`, `pt`, and responsive

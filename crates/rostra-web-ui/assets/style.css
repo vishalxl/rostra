@@ -584,6 +584,11 @@ img.u-userImage {
   color: var(--color-link);
 }
 
+.o-appNav__item.-nested {
+  padding-left: 2.25rem;
+  font-size: 0.95em;
+}
+
 .o-appNav__icon {
   display: inline-block;
   flex: 0 0 auto;
@@ -594,6 +599,10 @@ img.u-userImage {
 
 .o-appNav__icon.-followees {
   background: url('/assets/icons/star.svg') center/contain no-repeat;
+}
+
+.o-appNav__icon.-mutual {
+  background: url('/assets/icons/right-left.svg') center/contain no-repeat;
 }
 
 .o-appNav__icon.-network {

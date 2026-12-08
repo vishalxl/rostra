@@ -93,8 +93,26 @@ fn destination_group_renders_both_layouts_with_live_badges() {
     assert!(markup.contains("class=\"o-appNavDisclosure\""));
     assert!(markup.contains("aria-current=\"page\""));
     assert!(markup.contains("href=\"/following\""));
+    assert!(markup.contains("href=\"/following/mutual\""));
     assert!(markup.contains("href=\"/profile/feed.atom\""));
     assert!(markup.contains("-pending"));
+    assert!(markup.contains("o-appNav__item -nested"));
+
+    let mutual_count = markup.matches("href=\"/following/mutual\"").count();
+    assert_eq!(
+        mutual_count, 2,
+        "mutual row should appear in desktop and mobile nav"
+    );
+
+    let mutual_row = markup
+        .split("href=\"/following/mutual\"")
+        .nth(1)
+        .expect("mutual row exists");
+    let mutual_row = mutual_row.split("</a>").next().expect("mutual row closes");
+    assert!(
+        !mutual_row.contains("o-appNav__count"),
+        "mutual row must not render a count span"
+    );
 }
 
 #[test]

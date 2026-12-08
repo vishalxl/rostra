@@ -937,7 +937,7 @@ document.addEventListener("keydown", (e) => {
         (el) => el.offsetParent !== null,
       );
       if (!nav) return;
-      const links = [...nav.querySelectorAll("a[href]")];
+      const links = [...nav.querySelectorAll("a[href]:not(.-nested)")];
       const tabIdx = parseInt(e.key, 10) - 1;
       if (tabIdx < links.length) {
         e.preventDefault();

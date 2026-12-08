@@ -14,6 +14,7 @@ use super::timeline::PendingCounts;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Destination {
     Following,
+    Mutual,
     Network,
     News,
     Notifications,
@@ -22,8 +23,9 @@ pub(crate) enum Destination {
 }
 
 impl Destination {
-    pub(crate) const ALL: [Self; 6] = [
+    pub(crate) const ALL: [Self; 7] = [
         Self::Following,
+        Self::Mutual,
         Self::Network,
         Self::News,
         Self::Notifications,
@@ -35,6 +37,7 @@ impl Destination {
     pub(crate) fn key(self) -> &'static str {
         match self {
             Self::Following => "followees",
+            Self::Mutual => "mutual",
             Self::Network => "network",
             Self::News => "news",
             Self::Notifications => "notifications",
@@ -46,6 +49,7 @@ impl Destination {
     pub(crate) fn path(self) -> &'static str {
         match self {
             Self::Following => "/following",
+            Self::Mutual => "/following/mutual",
             Self::Network => "/network",
             Self::News => "/news",
             Self::Notifications => "/notifications",
@@ -57,6 +61,7 @@ impl Destination {
     pub(crate) fn label(self) -> &'static str {
         match self {
             Self::Following => "Following",
+            Self::Mutual => "Mutual follow",
             Self::Network => "Network",
             Self::News => "News",
             Self::Notifications => "Notifications",
@@ -73,6 +78,7 @@ impl Destination {
     pub(crate) fn count(self, counts: &PendingCounts) -> usize {
         match self {
             Self::Following => counts.followees,
+            Self::Mutual => 0,
             Self::Network => counts.network,
             // News ranks posts rather than accumulating unread items.
             Self::News => 0,
@@ -80,6 +86,16 @@ impl Destination {
             Self::Shoutbox => counts.shoutbox,
             Self::Messages => counts.messages,
         }
+    }
+
+    /// Rendered as an indented sub-link of another destination.
+    pub(crate) fn is_nested(self) -> bool {
+        matches!(self, Self::Mutual)
+    }
+
+    /// Whether the row renders a count span at all.
+    pub(crate) fn shows_count(self) -> bool {
+        !matches!(self, Self::News | Self::Mutual)
     }
 }
 
@@ -147,13 +163,14 @@ fn timeline_destination_rows(
             a ."o-appNav__item"
                 ."-active"[is_active]
                 ."-pending"[count > 0 && has_badge]
+                ."-nested"[destination.is_nested()]
                 href=(destination.path())
                 aria-current=[is_active.then_some("page")]
                 ":class"=[(live && has_badge).then(|| format!("{{ '-pending': {key} > 0 }}"))]
             {
                 span ."o-appNav__icon" .(format!("-{key}")) aria-hidden="true" {}
                 span ."o-appNav__label" { (label) }
-                @if destination != Destination::News {
+                @if destination.shows_count() {
                     span ."o-appNav__count"
                         x-text=[live.then(|| format!("formatCount({key})"))]
                     {

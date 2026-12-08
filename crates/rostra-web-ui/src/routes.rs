@@ -211,7 +211,14 @@ async fn robots_txt(state: State<SharedState>) -> impl IntoResponse {
 }
 
 async fn sitemap_xml(state: State<SharedState>) -> impl IntoResponse {
-    const PATHS: &[&str] = &["/", "/following", "/network", "/news", "/notifications"];
+    const PATHS: &[&str] = &[
+        "/",
+        "/following",
+        "/following/mutual",
+        "/network",
+        "/news",
+        "/notifications",
+    ];
 
     let urls: String = PATHS
         .iter()
@@ -265,6 +272,7 @@ pub fn route_handler(state: SharedState) -> Router<Arc<UiState>> {
         .route("/", get(welcome::get_landing))
         .route("/home", get(welcome::get_home))
         .route("/following", get(timeline::get_followees))
+        .route("/following/mutual", get(timeline::get_mutual))
         .route("/network", get(timeline::get_network))
         .route("/news", get(timeline::get_news))
         .route("/news/vote", post(timeline::post_news_vote))
