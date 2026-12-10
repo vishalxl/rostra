@@ -185,7 +185,7 @@ async fn follow_timelines_collapse_new_post_composer_behind_toggle() {
     let driver = server.driver();
     let (_id, _) = driver.login_new_identity().await;
 
-    for path in ["/following", "/following/mutual"] {
+    for path in ["/following", "/following/mutual", "/network"] {
         let response = driver.get(path).await;
         assert_eq!(response.status(), 200, "{path}");
         let document = Html::parse_document(&response.text().await.unwrap());
@@ -213,41 +213,48 @@ async fn follow_timelines_collapse_new_post_composer_behind_toggle() {
         );
     }
 
-    for path in ["/network", "/notifications"] {
-        let response = driver.get(path).await;
-        assert_eq!(response.status(), 200, "{path}");
-        let document = Html::parse_document(&response.text().await.unwrap());
-        assert!(
-            document
-                .select(&Selector::parse("#new-post-form").unwrap())
-                .next()
-                .is_some(),
-            "{path} should keep its composer"
-        );
-        assert!(
-            document
-                .select(&Selector::parse("details.m-newPostFormDisclosure").unwrap())
-                .next()
-                .is_none(),
-            "{path} must keep the always-visible composer"
-        );
-    }
-
-    let response = driver.get("/news").await;
+    let response = driver.get("/notifications").await;
     assert_eq!(response.status(), 200);
     let document = Html::parse_document(&response.text().await.unwrap());
     assert!(
         document
-            .select(&Selector::parse("#news-post-form").unwrap())
+            .select(&Selector::parse("#new-post-form").unwrap())
             .next()
             .is_some(),
-        "news should keep its own composer"
+        "notifications should keep its composer"
     );
     assert!(
         document
             .select(&Selector::parse("details.m-newPostFormDisclosure").unwrap())
             .next()
             .is_none(),
+        "notifications must keep the always-visible composer"
+    );
+
+    let response = driver.get("/news").await;
+    assert_eq!(response.status(), 200);
+    let document = Html::parse_document(&response.text().await.unwrap());
+    let disclosure = document
+        .select(&Selector::parse(".o-navBar details.m-newPostFormDisclosure").unwrap())
+        .next()
+        .expect("news should collapse its composer");
+    assert!(
+        disclosure.value().attr("open").is_none(),
+        "news should render the composer collapsed"
+    );
+    assert!(
+        disclosure
+            .select(&Selector::parse("summary[aria-label='New news post']").unwrap())
+            .next()
+            .is_some(),
+        "news should expose the news composer toggle"
+    );
+    assert!(
+        disclosure
+            .select(&Selector::parse("#news-post-form").unwrap())
+            .next()
+            .is_some(),
+        "news should keep its composer inside the disclosure"
     );
 }
 
@@ -268,6 +275,9 @@ async fn navigation_destinations_have_icons_and_accessible_labels_without_javasc
             "Support",
         ),
         (".o-topNav__item[href='/settings/profile']", "Settings"),
+        (".o-appNav__item[href='/my']", "My Timeline"),
+        (".o-appNav__item[href='/my/posts']", "My posts"),
+        (".o-appNav__item[href='/my/replies']", "My replies"),
         (".o-appNav__item[href='/following']", "Following"),
         (".o-appNav__item[href='/following/mutual']", "Mutual follow"),
         (".o-appNav__item[href='/network']", "Network"),
@@ -309,6 +319,9 @@ async fn navigation_destinations_have_icons_and_accessible_labels_without_javasc
         "the dynamic notification count should remain inside the link's accessible name"
     );
 
+    assert_link_precedes(&document, "/my", "/my/posts");
+    assert_link_precedes(&document, "/my/posts", "/my/replies");
+    assert_link_precedes(&document, "/my/replies", "/following");
     assert_link_precedes(&document, "/following", "/following/mutual");
     assert_link_precedes(&document, "/following/mutual", "/network");
 
@@ -431,7 +444,9 @@ async fn navigation_destinations_have_icons_and_accessible_labels_without_javasc
             .is_some()
     );
 
-    let stylesheet = include_str!("../assets/style.css");
+    // Normalize line endings so the assertions below match regardless of the
+    // checkout's `core.autocrlf` setting (CI stores LF, Windows may use CRLF).
+    let stylesheet = include_str!("../assets/style.css").replace("\r\n", "\n");
     for (tab, icon) in [
         ("followees", "star"),
         ("network", "users"),
@@ -483,6 +498,93 @@ async fn navigation_destinations_have_icons_and_accessible_labels_without_javasc
     assert!(stylesheet.contains(
         ".o-shoutbox {\n  display: flex;\n  flex-direction: column;\n  container-type: inline-size;"
     ));
+
+    server.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn my_timeline_views_redirect_to_profile_tabs_with_active_navigation() {
+    let server = TestServer::start().await;
+    let driver = server.driver();
+    let (id, _) = driver.login_new_identity().await;
+    let short = id.to_short();
+
+    for (path, target) in [
+        ("/my", format!("/profile/{short}")),
+        ("/my/posts", format!("/profile/{short}/posts")),
+        ("/my/replies", format!("/profile/{short}/replies")),
+    ] {
+        let response = driver.get(path).await;
+        assert_eq!(response.status(), reqwest::StatusCode::SEE_OTHER, "{path}");
+        assert_eq!(
+            response
+                .headers()
+                .get(header::LOCATION)
+                .unwrap()
+                .to_str()
+                .unwrap(),
+            target.as_str(),
+            "{path} should redirect to its canonical profile view"
+        );
+    }
+
+    for (path, active) in [
+        (format!("/profile/{short}"), "/my"),
+        (format!("/profile/{short}/posts"), "/my/posts"),
+        (format!("/profile/{short}/replies"), "/my/replies"),
+    ] {
+        let response = driver.get(&path).await;
+        assert_eq!(response.status(), 200, "{path}");
+        let document = Html::parse_document(&response.text().await.unwrap());
+        assert!(
+            document
+                .select(
+                    &Selector::parse(&format!(
+                        ".o-appNav__item.-active[href='{active}'][aria-current='page']"
+                    ))
+                    .unwrap()
+                )
+                .next()
+                .is_some(),
+            "{path} should mark {active} active"
+        );
+    }
+
+    let response = driver.get(&format!("/profile/{short}/posts")).await;
+    assert_eq!(response.status(), 200);
+    let document = Html::parse_document(&response.text().await.unwrap());
+    assert!(
+        document
+            .select(&Selector::parse(".o-appNav.-desktop .o-appNav__item.-feed").unwrap())
+            .next()
+            .is_some(),
+        "the posts view should expose the Atom feed"
+    );
+
+    let response = driver.get(&format!("/profile/{short}/replies")).await;
+    assert_eq!(response.status(), 200);
+    let document = Html::parse_document(&response.text().await.unwrap());
+    assert!(
+        document
+            .select(&Selector::parse(".o-appNav.-desktop .o-appNav__item.-feed").unwrap())
+            .next()
+            .is_none(),
+        "the replies view should omit the Atom feed"
+    );
+
+    let other = retain_test_identity(&server, id).await;
+    let response = driver
+        .get(&format!("/profile/{}/posts", other.to_short()))
+        .await;
+    assert_eq!(response.status(), 200);
+    let document = Html::parse_document(&response.text().await.unwrap());
+    assert!(
+        document
+            .select(&Selector::parse(".o-appNav__item.-active[href='/my/posts']").unwrap())
+            .next()
+            .is_none(),
+        "another identity's posts should not mark My posts active"
+    );
 
     server.shutdown().await;
 }

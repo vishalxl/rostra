@@ -29,7 +29,8 @@ use super::{Maud, fragment};
 use crate::html_utils::re_typeset;
 use crate::layout::{FeedLinks, OpenGraphMeta};
 use crate::routes::url::{
-    EventPathId, profile_feed_url, profile_url, redirect_to_canonical, replies_url,
+    EventPathId, profile_feed_url, profile_posts_url, profile_replies_url, profile_url,
+    redirect_to_canonical, replies_url,
 };
 use crate::util::extractors::AjaxRequest;
 use crate::{LOG_TARGET, SharedState, UiState};
@@ -435,7 +436,7 @@ impl UiState {
                 }
 
                 @if show_news_post_form {
-                    (self.news_post_form(ro_mode, Some(user_id)))
+                    (Self::news_post_form_disclosure(ro_mode, Some(user_id)))
                 } @else if !hide_new_post_form {
                     @if collapse_new_post_form {
                         (Self::new_post_form_disclosure(ro_mode, Some(user_id)))
@@ -707,28 +708,31 @@ impl UiState {
             } => {
                 self.timeline_common_navbar()
                     .session(session)
-                    .maybe_active(mode.active())
+                    .maybe_active(mode.active(client_ref.rostra_id()))
                     .counts(pending_counts)
                     .live(true)
                     .hide_new_post_form(hide_new_post_form)
                     .show_news_post_form(show_news_post_form)
                     .collapse_new_post_form(matches!(
                         mode,
-                        TimelineMode::Followees | TimelineMode::Mutual
+                        TimelineMode::Followees | TimelineMode::Mutual | TimelineMode::Network
                     ))
                     .call()
                     .await?
             }
             TimelineNavbar::Profile(profile_id) => {
-                let feed_url = profile_feed_url(profile_id);
+                let feed_url = match mode {
+                    TimelineMode::ProfileReplies(_) => None,
+                    _ => Some(profile_feed_url(profile_id)),
+                };
                 self.render_navbar(
                     profile_id,
                     session,
                     true,
-                    mode.active(),
+                    mode.active(client_ref.rostra_id()),
                     pending_counts,
                     true,
-                    Some(&feed_url),
+                    feed_url.as_deref(),
                 )
                 .await?
             }
@@ -757,7 +761,7 @@ impl UiState {
 
         // Build feed links for profile pages
         let feed_links = match mode {
-            TimelineMode::Profile(profile_id) => {
+            TimelineMode::Profile(profile_id) | TimelineMode::ProfilePosts(profile_id) => {
                 let profile = self.get_social_profile(profile_id, &client_ref).await;
                 Some(FeedLinks {
                     title: format!("{} - Rostra Feed", profile.display_name),
@@ -793,7 +797,10 @@ impl UiState {
         }
 
         match mode {
-            TimelineMode::Profile(_) | TimelineMode::News => {
+            TimelineMode::Profile(_)
+            | TimelineMode::ProfilePosts(_)
+            | TimelineMode::ProfileReplies(_)
+            | TimelineMode::News => {
                 Ok((PendingCounts::default(), NotificationDebugInfo::default()))
             }
             TimelineMode::Followees
@@ -995,7 +1002,7 @@ impl UiState {
             div ."o-mainBarTimeline"
                 x-data=(ws_url)
             {
-                @if let TimelineMode::Profile(profile_id) = mode {
+                @if let Some(profile_id) = mode.profile_id() {
                     @let profile = self.get_social_profile(profile_id, &client_ref).await;
                     h1 ."o-mainBarTimeline__pageTitle" { (profile.display_name) }
                 } @else {
@@ -1201,9 +1208,20 @@ pub(crate) enum TimelineMode {
     News,
     Notifications,
     Profile(RostraId),
+    ProfilePosts(RostraId),
+    ProfileReplies(RostraId),
 }
 
 impl TimelineMode {
+    fn profile_id(self) -> Option<RostraId> {
+        match self {
+            TimelineMode::Profile(id)
+            | TimelineMode::ProfilePosts(id)
+            | TimelineMode::ProfileReplies(id) => Some(id),
+            _ => None,
+        }
+    }
+
     fn to_path(self) -> String {
         match self {
             TimelineMode::Followees => "/following".to_string(),
@@ -1212,17 +1230,27 @@ impl TimelineMode {
             TimelineMode::News => "/news".to_string(),
             TimelineMode::Notifications => "/notifications".to_string(),
             TimelineMode::Profile(rostra_id) => profile_url(rostra_id),
+            TimelineMode::ProfilePosts(rostra_id) => profile_posts_url(rostra_id),
+            TimelineMode::ProfileReplies(rostra_id) => profile_replies_url(rostra_id),
         }
     }
 
-    fn active(&self) -> Option<fragment::Destination> {
+    fn active(&self, self_id: RostraId) -> Option<fragment::Destination> {
         match self {
             TimelineMode::Followees => Some(fragment::Destination::Following),
             TimelineMode::Mutual => Some(fragment::Destination::Mutual),
             TimelineMode::Network => Some(fragment::Destination::Network),
             TimelineMode::News => Some(fragment::Destination::News),
             TimelineMode::Notifications => Some(fragment::Destination::Notifications),
-            TimelineMode::Profile(_) => None,
+            TimelineMode::Profile(id) => {
+                (*id == self_id).then_some(fragment::Destination::MyTimeline)
+            }
+            TimelineMode::ProfilePosts(id) => {
+                (*id == self_id).then_some(fragment::Destination::MyPosts)
+            }
+            TimelineMode::ProfileReplies(id) => {
+                (*id == self_id).then_some(fragment::Destination::MyReplies)
+            }
         }
     }
 
@@ -1233,7 +1261,9 @@ impl TimelineMode {
             TimelineMode::Network => "Network",
             TimelineMode::News => "News",
             TimelineMode::Notifications => "Notifications",
-            TimelineMode::Profile(_) => "",
+            TimelineMode::Profile(_) => "My Timeline",
+            TimelineMode::ProfilePosts(_) => "My posts",
+            TimelineMode::ProfileReplies(_) => "My replies",
         }
     }
 
@@ -1346,6 +1376,12 @@ impl TimelineMode {
                 })
             }
             TimelineMode::Profile(rostra_id) => Box::new(move |post| post.author == rostra_id),
+            TimelineMode::ProfilePosts(rostra_id) => {
+                Box::new(move |post| post.author == rostra_id && post.reply_to.is_none())
+            }
+            TimelineMode::ProfileReplies(rostra_id) => {
+                Box::new(move |post| post.author == rostra_id && post.reply_to.is_some())
+            }
         }
     }
 }

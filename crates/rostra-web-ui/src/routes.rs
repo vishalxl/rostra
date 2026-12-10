@@ -277,7 +277,12 @@ pub fn route_handler(state: SharedState) -> Router<Arc<UiState>> {
         .route("/news", get(timeline::get_news))
         .route("/news/vote", post(timeline::post_news_vote))
         .route("/notifications", get(timeline::get_notifications))
+        .route("/my", get(profile::get_my_timeline))
+        .route("/my/posts", get(profile::get_my_posts))
+        .route("/my/replies", get(profile::get_my_replies))
         .route("/profile/{id}", get(profile::get_profile))
+        .route("/profile/{id}/posts", get(profile::get_profile_posts))
+        .route("/profile/{id}/replies", get(profile::get_profile_replies))
         .route("/profile/{id}/atom.xml", get(feeds::get_profile_feed_atom))
         .route(
             "/profile/{id}/follow",

@@ -823,7 +823,7 @@ document.addEventListener(
       disclosure.classList.contains("m-newPostFormDisclosure") &&
       disclosure.open
     ) {
-      disclosure.querySelector("#new-post-content")?.focus();
+      disclosure.querySelector("#news-post-title, #new-post-content")?.focus();
     }
   },
   true,
@@ -973,12 +973,18 @@ document.addEventListener(
       history.back();
       return;
     } else if (e.key === "n") {
-      const form = document.getElementById("new-post-form");
+      const form =
+        document.getElementById("new-post-form") ??
+        document.getElementById("news-post-form");
       if (form) {
         e.preventDefault();
         const disclosure = form.closest("details.m-newPostFormDisclosure");
         if (disclosure) disclosure.open = true;
-        document.getElementById("new-post-content")?.focus();
+        const field =
+          form.id === "news-post-form"
+            ? document.getElementById("news-post-title")
+            : document.getElementById("new-post-content");
+        field?.focus();
       }
       return;
     }
@@ -1073,6 +1079,7 @@ function applyAriaKeyShortcuts() {
   const mappings = [
     ["#timeline-posts", "j k ArrowDown ArrowUp"],
     ["#new-post-content", "n"],
+    ["#news-post-title", "n"],
     [".m-newPostForm__content", "Escape Control+Enter"],
     [".m-inlineReply__content", "Escape Control+Enter"],
     [".m-inlineReply__cancelButton", "Escape"],

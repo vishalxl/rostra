@@ -94,9 +94,39 @@ fn destination_group_renders_both_layouts_with_live_badges() {
     assert!(markup.contains("aria-current=\"page\""));
     assert!(markup.contains("href=\"/following\""));
     assert!(markup.contains("href=\"/following/mutual\""));
+    assert!(markup.contains("href=\"/my\""));
+    assert!(markup.contains("href=\"/my/posts\""));
+    assert!(markup.contains("href=\"/my/replies\""));
     assert!(markup.contains("href=\"/profile/feed.atom\""));
     assert!(markup.contains("-pending"));
     assert!(markup.contains("o-appNav__item -nested"));
+
+    for href in ["/my", "/my/posts", "/my/replies"] {
+        assert_eq!(
+            markup.matches(&format!("href=\"{href}\"")).count(),
+            2,
+            "{href} row should appear in desktop and mobile nav"
+        );
+    }
+
+    let find_row = |href: &str| {
+        markup
+            .split("</a>")
+            .find(|chunk| chunk.contains(&format!("href=\"{href}\"")))
+            .unwrap_or_else(|| panic!("{href} row exists"))
+    };
+
+    for href in ["/my/posts", "/my/replies"] {
+        let row = find_row(href);
+        assert!(
+            row.contains("o-appNav__item -nested"),
+            "{href} row should be indented"
+        );
+        assert!(
+            !row.contains("o-appNav__count"),
+            "{href} row must not render a count span"
+        );
+    }
 
     let mutual_count = markup.matches("href=\"/following/mutual\"").count();
     assert_eq!(
@@ -104,11 +134,7 @@ fn destination_group_renders_both_layouts_with_live_badges() {
         "mutual row should appear in desktop and mobile nav"
     );
 
-    let mutual_row = markup
-        .split("href=\"/following/mutual\"")
-        .nth(1)
-        .expect("mutual row exists");
-    let mutual_row = mutual_row.split("</a>").next().expect("mutual row closes");
+    let mutual_row = find_row("/following/mutual");
     assert!(
         !mutual_row.contains("o-appNav__count"),
         "mutual row must not render a count span"
@@ -125,4 +151,65 @@ fn destination_group_omits_live_state_and_feed_when_private() {
     assert!(!markup.contains("@badges:updated.window"));
     assert!(!markup.contains("aria-current"));
     assert!(!markup.contains("href=\"/profile/feed.atom\""));
+}
+
+#[test]
+fn my_timeline_group_precedes_following_and_nests_its_views() {
+    let markup =
+        timeline_destination_group(None, PendingCounts::default(), false, None).into_string();
+
+    let position = |href: &str| {
+        markup
+            .find(&format!("href=\"{href}\""))
+            .unwrap_or_else(|| panic!("missing {href}"))
+    };
+
+    assert!(position("/my") < position("/my/posts"));
+    assert!(position("/my/posts") < position("/my/replies"));
+    assert!(position("/my/replies") < position("/following"));
+}
+
+#[test]
+fn composer_plus_buttons_share_the_blue_accent() {
+    let stylesheet = include_str!("../../../assets/style.css");
+
+    assert!(stylesheet.contains("--color-plus-accent:"));
+    assert!(stylesheet.contains("--color-plus-accent-hover:"));
+
+    let toggle_rule = stylesheet
+        .split_once(".m-newPostFormDisclosure__toggle {")
+        .expect("composer toggle rule should exist")
+        .1
+        .split_once('}')
+        .expect("composer toggle rule should be closed")
+        .0;
+    assert!(toggle_rule.contains("var(--color-plus-accent)"));
+    assert!(toggle_rule.contains("color: white;"));
+
+    let icon_rule = stylesheet
+        .split_once(".m-newPostFormDisclosure__icon {")
+        .expect("composer icon rule should exist")
+        .1
+        .split_once('}')
+        .expect("composer icon rule should be closed")
+        .0;
+    assert!(icon_rule.contains("filter: invert(1)"));
+
+    for (key, icon) in [
+        ("my-timeline", "circle-user"),
+        ("my-posts", "pen-to-square"),
+        ("my-replies", "reply"),
+    ] {
+        let rule = stylesheet
+            .split(&format!(".o-appNav__icon.-{key} {{"))
+            .nth(1)
+            .unwrap_or_else(|| panic!("the {key} icon rule should exist"))
+            .split_once('}')
+            .expect("icon rule should be closed")
+            .0;
+        assert!(
+            rule.contains(&format!("url('/assets/icons/{icon}.svg')")),
+            "the {key} row should use the {icon} icon"
+        );
+    }
 }

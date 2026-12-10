@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 
 use axum::Form;
 use axum::extract::{OriginalUri, Path, Query, State};
+use axum::http::Uri;
 use axum::response::{IntoResponse, Redirect, Response};
 use maud::{Markup, html};
 use rostra_client_db::social::EventPaginationCursor;
@@ -21,20 +22,49 @@ use super::unlock::session::{RoMode, UserSession};
 use super::{Maud, fragment};
 use crate::error::{ReadOnlyModeSnafu, RequestResult, UserRequestError};
 use crate::layout::{OpenGraphMeta, truncate_at_word_boundary};
-use crate::routes::url::{RostraPathId, profile_follow_url, profile_url, redirect_to_canonical};
+use crate::routes::url::{
+    RostraPathId, profile_follow_url, profile_posts_url, profile_replies_url, profile_url,
+    redirect_to_canonical,
+};
 use crate::util::extractors::AjaxRequest;
 use crate::{SharedState, UiState};
 
+#[derive(Clone, Copy)]
+enum ProfileTab {
+    Timeline,
+    Posts,
+    Replies,
+}
+
+impl ProfileTab {
+    fn mode(self, id: RostraId) -> TimelineMode {
+        match self {
+            Self::Timeline => TimelineMode::Profile(id),
+            Self::Posts => TimelineMode::ProfilePosts(id),
+            Self::Replies => TimelineMode::ProfileReplies(id),
+        }
+    }
+
+    fn canonical_path(self, id: RostraId) -> String {
+        match self {
+            Self::Timeline => profile_url(id),
+            Self::Posts => profile_posts_url(id),
+            Self::Replies => profile_replies_url(id),
+        }
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
-pub async fn get_profile(
-    state: State<SharedState>,
-    session: UserSession,
-    mut cookies: Cookies,
-    AjaxRequest(is_ajax): AjaxRequest,
-    OriginalUri(original_uri): OriginalUri,
-    Path(profile_id): Path<RostraPathId>,
-    Form(form): Form<TimelinePaginationInput>,
-) -> RequestResult<impl IntoResponse> {
+async fn render_profile_tab(
+    state: &UiState,
+    session: &UserSession,
+    cookies: &mut Cookies,
+    is_ajax: bool,
+    original_uri: &Uri,
+    profile_id: RostraPathId,
+    form: TimelinePaginationInput,
+    tab: ProfileTab,
+) -> RequestResult<Response> {
     let pagination = form.ts.and_then(|ts| {
         form.event_id
             .map(|event_id| TimelineCursor::EventTime(EventPaginationCursor { ts, event_id }))
@@ -47,7 +77,7 @@ pub async fn get_profile(
             source: UserRequestError::SomethingNotFound,
         }
     })?;
-    if let Some(response) = redirect_to_canonical(&original_uri, profile_url(profile_id)) {
+    if let Some(response) = redirect_to_canonical(original_uri, tab.canonical_path(profile_id)) {
         return Ok(response);
     }
     let profile = state.get_social_profile(profile_id, &client_ref).await;
@@ -83,9 +113,9 @@ pub async fn get_profile(
             .render_timeline_page(
                 TimelineNavbar::Profile(profile_id),
                 pagination,
-                &session,
-                &mut cookies,
-                TimelineMode::Profile(profile_id),
+                session,
+                cookies,
+                tab.mode(profile_id),
                 is_ajax,
                 Some(&og),
                 Some(&json_ld),
@@ -93,6 +123,106 @@ pub async fn get_profile(
             .await?,
     )
     .into_response())
+}
+
+#[allow(clippy::too_many_arguments)]
+pub async fn get_profile(
+    state: State<SharedState>,
+    session: UserSession,
+    mut cookies: Cookies,
+    AjaxRequest(is_ajax): AjaxRequest,
+    OriginalUri(original_uri): OriginalUri,
+    Path(profile_id): Path<RostraPathId>,
+    Form(form): Form<TimelinePaginationInput>,
+) -> RequestResult<impl IntoResponse> {
+    render_profile_tab(
+        &state,
+        &session,
+        &mut cookies,
+        is_ajax,
+        &original_uri,
+        profile_id,
+        form,
+        ProfileTab::Timeline,
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+pub async fn get_profile_posts(
+    state: State<SharedState>,
+    session: UserSession,
+    mut cookies: Cookies,
+    AjaxRequest(is_ajax): AjaxRequest,
+    OriginalUri(original_uri): OriginalUri,
+    Path(profile_id): Path<RostraPathId>,
+    Form(form): Form<TimelinePaginationInput>,
+) -> RequestResult<impl IntoResponse> {
+    render_profile_tab(
+        &state,
+        &session,
+        &mut cookies,
+        is_ajax,
+        &original_uri,
+        profile_id,
+        form,
+        ProfileTab::Posts,
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+pub async fn get_profile_replies(
+    state: State<SharedState>,
+    session: UserSession,
+    mut cookies: Cookies,
+    AjaxRequest(is_ajax): AjaxRequest,
+    OriginalUri(original_uri): OriginalUri,
+    Path(profile_id): Path<RostraPathId>,
+    Form(form): Form<TimelinePaginationInput>,
+) -> RequestResult<impl IntoResponse> {
+    render_profile_tab(
+        &state,
+        &session,
+        &mut cookies,
+        is_ajax,
+        &original_uri,
+        profile_id,
+        form,
+        ProfileTab::Replies,
+    )
+    .await
+}
+
+async fn redirect_to_self_profile(
+    state: &UiState,
+    session: &UserSession,
+    tab: ProfileTab,
+) -> RequestResult<Redirect> {
+    let client = state.client(session.id()).await?;
+    let self_id = client.client_ref()?.rostra_id();
+    Ok(Redirect::to(&tab.canonical_path(self_id)))
+}
+
+pub async fn get_my_timeline(
+    state: State<SharedState>,
+    session: UserSession,
+) -> RequestResult<Redirect> {
+    redirect_to_self_profile(&state, &session, ProfileTab::Timeline).await
+}
+
+pub async fn get_my_posts(
+    state: State<SharedState>,
+    session: UserSession,
+) -> RequestResult<Redirect> {
+    redirect_to_self_profile(&state, &session, ProfileTab::Posts).await
+}
+
+pub async fn get_my_replies(
+    state: State<SharedState>,
+    session: UserSession,
+) -> RequestResult<Redirect> {
+    redirect_to_self_profile(&state, &session, ProfileTab::Replies).await
 }
 
 #[derive(Deserialize)]

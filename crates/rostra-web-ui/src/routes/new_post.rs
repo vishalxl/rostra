@@ -940,10 +940,6 @@ impl UiState {
         }
     }
 
-    pub(crate) fn news_post_form(&self, ro: RoMode, user_id: Option<RostraId>) -> Markup {
-        Self::news_post_form_inner(ro, user_id, false)
-    }
-
     pub(crate) fn news_post_form_inner(
         ro: RoMode,
         user_id: Option<RostraId>,
@@ -1138,6 +1134,21 @@ impl UiState {
                     span ."m-newPostFormDisclosure__icon" aria-hidden="true" {}
                 }
                 (Self::new_post_form_inner(ro, user_id, false))
+            }
+        }
+    }
+
+    /// Render the News composer inside a collapsed disclosure.
+    pub(crate) fn news_post_form_disclosure(ro: RoMode, user_id: Option<RostraId>) -> Markup {
+        html! {
+            details ."m-newPostFormDisclosure" {
+                summary ."m-newPostFormDisclosure__toggle"
+                    title="New news post"
+                    aria-label="New news post"
+                {
+                    span ."m-newPostFormDisclosure__icon" aria-hidden="true" {}
+                }
+                (Self::news_post_form_inner(ro, user_id, false))
             }
         }
     }

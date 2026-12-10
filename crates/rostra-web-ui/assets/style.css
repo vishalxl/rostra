@@ -37,6 +37,10 @@
     --color-link: oklch(68% 0.12 30);
     --color-link-hover: oklch(82% 0.16 30);
 
+    /* Blue accent for composer plus buttons */
+    --color-plus-accent: oklch(62% 0.19 255);
+    --color-plus-accent-hover: oklch(70% 0.17 255);
+
     /* Subtle button colors for dark mode */
     --color-button-bg: oklch(25% 0 0);
     --color-button-bg-hover: oklch(30% 0 0);
@@ -75,6 +79,10 @@
     /* Link colors for light mode */
     --color-link: oklch(40% 0.20 30);
     --color-link-hover: oklch(30% 0.50 30);
+
+    /* Blue accent for composer plus buttons */
+    --color-plus-accent: oklch(52% 0.21 255);
+    --color-plus-accent-hover: oklch(44% 0.23 255);
 
     /* Button colors for light mode */
     --color-button-bg: oklch(93% 0 0);
@@ -595,6 +603,18 @@ img.u-userImage {
   width: 1rem;
   height: 1rem;
   filter: invert(var(--invert));
+}
+
+.o-appNav__icon.-my-timeline {
+  background: url('/assets/icons/circle-user.svg') center/contain no-repeat;
+}
+
+.o-appNav__icon.-my-posts {
+  background: url('/assets/icons/pen-to-square.svg') center/contain no-repeat;
+}
+
+.o-appNav__icon.-my-replies {
+  background: url('/assets/icons/reply.svg') center/contain no-repeat;
 }
 
 .o-appNav__icon.-followees {
@@ -1800,8 +1820,9 @@ emoji-picker {
   padding: 0;
   list-style: none;
   cursor: pointer;
-  background: var(--color-button-bg);
-  border: 1px solid var(--color-button-border);
+  color: white;
+  background: var(--color-plus-accent);
+  border: 1px solid var(--color-plus-accent);
   border-radius: 999px;
 }
 
@@ -1810,11 +1831,12 @@ emoji-picker {
 }
 
 .m-newPostFormDisclosure__toggle:hover {
-  background: var(--color-button-bg-hover);
+  background: var(--color-plus-accent-hover);
+  border-color: var(--color-plus-accent-hover);
 }
 
 .m-newPostFormDisclosure__toggle:focus-visible {
-  outline: 2px solid var(--color-text-default);
+  outline: 2px solid var(--color-plus-accent);
   outline-offset: 2px;
 }
 
@@ -1822,7 +1844,7 @@ emoji-picker {
   width: 1rem;
   height: 1rem;
   background: url('/assets/icons/plus.svg') center/contain no-repeat;
-  filter: invert(var(--invert));
+  filter: invert(1);
 }
 
 .m-newPostFormDisclosure[open] .m-newPostFormDisclosure__icon {

@@ -13,6 +13,9 @@ use super::timeline::PendingCounts;
 /// A primary destination shown in the left navigation rail.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Destination {
+    MyTimeline,
+    MyPosts,
+    MyReplies,
     Following,
     Mutual,
     Network,
@@ -23,7 +26,10 @@ pub(crate) enum Destination {
 }
 
 impl Destination {
-    pub(crate) const ALL: [Self; 7] = [
+    pub(crate) const ALL: [Self; 10] = [
+        Self::MyTimeline,
+        Self::MyPosts,
+        Self::MyReplies,
         Self::Following,
         Self::Mutual,
         Self::Network,
@@ -36,6 +42,9 @@ impl Destination {
     /// Stable token used for CSS icon classes and the Alpine badge component.
     pub(crate) fn key(self) -> &'static str {
         match self {
+            Self::MyTimeline => "my-timeline",
+            Self::MyPosts => "my-posts",
+            Self::MyReplies => "my-replies",
             Self::Following => "followees",
             Self::Mutual => "mutual",
             Self::Network => "network",
@@ -48,6 +57,9 @@ impl Destination {
 
     pub(crate) fn path(self) -> &'static str {
         match self {
+            Self::MyTimeline => "/my",
+            Self::MyPosts => "/my/posts",
+            Self::MyReplies => "/my/replies",
             Self::Following => "/following",
             Self::Mutual => "/following/mutual",
             Self::Network => "/network",
@@ -60,6 +72,9 @@ impl Destination {
 
     pub(crate) fn label(self) -> &'static str {
         match self {
+            Self::MyTimeline => "My Timeline",
+            Self::MyPosts => "My posts",
+            Self::MyReplies => "My replies",
             Self::Following => "Following",
             Self::Mutual => "Mutual follow",
             Self::Network => "Network",
@@ -77,6 +92,7 @@ impl Destination {
 
     pub(crate) fn count(self, counts: &PendingCounts) -> usize {
         match self {
+            Self::MyTimeline | Self::MyPosts | Self::MyReplies => 0,
             Self::Following => counts.followees,
             Self::Mutual => 0,
             Self::Network => counts.network,
@@ -90,12 +106,15 @@ impl Destination {
 
     /// Rendered as an indented sub-link of another destination.
     pub(crate) fn is_nested(self) -> bool {
-        matches!(self, Self::Mutual)
+        matches!(self, Self::Mutual | Self::MyPosts | Self::MyReplies)
     }
 
     /// Whether the row renders a count span at all.
     pub(crate) fn shows_count(self) -> bool {
-        !matches!(self, Self::News | Self::Mutual)
+        !matches!(
+            self,
+            Self::News | Self::Mutual | Self::MyTimeline | Self::MyPosts | Self::MyReplies
+        )
     }
 }
 
