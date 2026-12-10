@@ -68,6 +68,7 @@ pub struct TimelinePaginationInput {
     pub event_id: Option<ShortEventId>,
     pub score: Option<i64>,
     pub post_id: Option<ExternalEventId>,
+    pub tab: Option<String>,
 }
 
 pub async fn get_followees(
@@ -81,9 +82,10 @@ pub async fn get_followees(
         form.event_id
             .map(|event_id| TimelineCursor::EventTime(EventPaginationCursor { ts, event_id }))
     });
+    let show_about = form.tab.as_deref() == Some("about");
     Ok(Maud(
         state
-            .render_timeline_page(
+            .render_timeline_page_with_tab(
                 TimelineNavbar::SelfTimeline {
                     hide_new_post_form: false,
                     show_news_post_form: false,
@@ -95,6 +97,7 @@ pub async fn get_followees(
                 is_ajax,
                 None,
                 None,
+                show_about,
             )
             .await?,
     ))
@@ -111,9 +114,10 @@ pub async fn get_mutual(
         form.event_id
             .map(|event_id| TimelineCursor::EventTime(EventPaginationCursor { ts, event_id }))
     });
+    let show_about = form.tab.as_deref() == Some("about");
     Ok(Maud(
         state
-            .render_timeline_page(
+            .render_timeline_page_with_tab(
                 TimelineNavbar::SelfTimeline {
                     hide_new_post_form: false,
                     show_news_post_form: false,
@@ -125,6 +129,7 @@ pub async fn get_mutual(
                 is_ajax,
                 None,
                 None,
+                show_about,
             )
             .await?,
     ))
@@ -141,9 +146,10 @@ pub async fn get_follow_power2(
         form.event_id
             .map(|event_id| TimelineCursor::EventTime(EventPaginationCursor { ts, event_id }))
     });
+    let show_about = form.tab.as_deref() == Some("about");
     Ok(Maud(
         state
-            .render_timeline_page(
+            .render_timeline_page_with_tab(
                 TimelineNavbar::SelfTimeline {
                     hide_new_post_form: false,
                     show_news_post_form: false,
@@ -155,6 +161,7 @@ pub async fn get_follow_power2(
                 is_ajax,
                 None,
                 None,
+                show_about,
             )
             .await?,
     ))
@@ -709,6 +716,33 @@ impl UiState {
         og: Option<&OpenGraphMeta>,
         json_ld: Option<&str>,
     ) -> RequestResult<Markup> {
+        self.render_timeline_page_with_tab(
+            navbar,
+            pagination,
+            session,
+            cookies,
+            mode,
+            is_ajax_request,
+            og,
+            json_ld,
+            false,
+        )
+        .await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) async fn render_timeline_page_with_tab(
+        &self,
+        navbar: TimelineNavbar,
+        pagination: Option<TimelineCursor>,
+        session: &UserSession,
+        cookies: &mut Cookies,
+        mode: TimelineMode,
+        is_ajax_request: bool,
+        og: Option<&OpenGraphMeta>,
+        json_ld: Option<&str>,
+        show_about: bool,
+    ) -> RequestResult<Markup> {
         let client = self.client(session.id()).await?;
         let client_ref = client.client_ref()?;
         let (pending_counts, debug_info) = self
@@ -724,6 +758,7 @@ impl UiState {
             .maybe_pagination(pagination)
             .pending_counts(pending_counts)
             .debug_info(debug_info)
+            .show_about(show_about)
             .call()
             .await?;
 
@@ -994,6 +1029,85 @@ impl UiState {
         })
     }
 
+    async fn follow_about_data(
+        &self,
+        session: &UserSession,
+        client_ref: &ClientRef<'_>,
+        mode: TimelineMode,
+        render_list: bool,
+    ) -> RequestResult<Option<(&'static str, usize, Option<Markup>)>> {
+        let self_id = client_ref.rostra_id();
+        let (about_label, empty_msg, note, entries) = match mode {
+            TimelineMode::Followees => {
+                let entries = client_ref
+                    .db()
+                    .get_followees(self_id)
+                    .await
+                    .into_iter()
+                    .map(|(id, sel)| (id, super::settings::FollowListEntry::Following(sel)))
+                    .collect::<Vec<_>>();
+                (
+                    "About Following",
+                    "You are not following anyone yet.",
+                    None,
+                    entries,
+                )
+            }
+            TimelineMode::Mutual => {
+                let followers: HashSet<RostraId> =
+                    client_ref.db().get_followers(self_id).await.into_iter().collect();
+                let entries = client_ref
+                    .db()
+                    .get_followees(self_id)
+                    .await
+                    .into_iter()
+                    .filter(|(id, _)| followers.contains(id))
+                    .map(|(id, sel)| (id, super::settings::FollowListEntry::Following(sel)))
+                    .collect::<Vec<_>>();
+                ("About mutual Follows", "No mutual follows yet.", None, entries)
+            }
+            TimelineMode::FollowPower2 => {
+                let (_followees, extended) = client_ref.db().get_followees_extended(self_id).await;
+                let entries = extended
+                    .into_iter()
+                    .map(|id| (id, super::settings::FollowListEntry::NotFollowing))
+                    .collect::<Vec<_>>();
+                (
+                    "About Follow²",
+                    "No 2nd degree follows yet.",
+                    Some("Showing only 2nd degree follows."),
+                    entries,
+                )
+            }
+            _ => return Ok(None),
+        };
+
+        let count = entries.len();
+        let body = if render_list {
+            let list = self
+                .render_follow_people_list(session, entries, None, empty_msg)
+                .await?;
+            Some(html! {
+                div ."o-mainBarTimeline__aboutBody" {
+                    div ."o-mainBarTimeline__aboutHeader" {
+                        span ."o-mainBarTimeline__aboutCount" {
+                            (count)
+                            (if count == 1 { " person" } else { " people" })
+                        }
+                        @if let Some(note) = note {
+                            p ."o-mainBarTimeline__aboutNote" { (note) }
+                        }
+                    }
+                    (list)
+                }
+            })
+        } else {
+            None
+        };
+
+        Ok(Some((about_label, count, body)))
+    }
+
     #[builder]
     pub(crate) async fn render_main_bar_timeline(
         &self,
@@ -1002,23 +1116,36 @@ impl UiState {
         pagination: Option<TimelineCursor>,
         pending_counts: PendingCounts,
         debug_info: Option<super::debug::NotificationDebugInfo>,
+        #[builder(default)] show_about: bool,
     ) -> RequestResult<Markup> {
         let debug_info = debug_info.unwrap_or_default();
         let client = self.client(session.id()).await?;
         let client_ref = client.client_ref()?;
 
-        let (filtered_posts, cursor) = mode.get_posts(&client_ref, pagination).await;
+        let about_data = self
+            .follow_about_data(session, &client_ref, mode, show_about)
+            .await?;
+        let show_about = show_about && about_data.is_some();
 
-        let parents = self
-            .client(session.id())
-            .await?
-            .db()?
-            .get_posts_by_id(
-                filtered_posts
-                    .iter()
-                    .flat_map(|post| post.reply_to.map(|ext_id| ext_id.event_id().to_short())),
-            )
-            .await;
+        let (filtered_posts, cursor) = if show_about {
+            (Vec::new(), None)
+        } else {
+            mode.get_posts(&client_ref, pagination).await
+        };
+
+        let parents = if show_about {
+            HashMap::new()
+        } else {
+            self.client(session.id())
+                .await?
+                .db()?
+                .get_posts_by_id(
+                    filtered_posts
+                        .iter()
+                        .flat_map(|post| post.reply_to.map(|ext_id| ext_id.event_id().to_short())),
+                )
+                .await
+        };
 
         // Persona tags are embedded in post content, no batch lookup needed.
         // We just pass them through directly to the render functions.
@@ -1036,7 +1163,26 @@ impl UiState {
             div ."o-mainBarTimeline"
                 x-data=(ws_url)
             {
-                @if let Some(profile_id) = mode.profile_id() {
+                @if let Some((about_label, count, _)) = &about_data {
+                    div ."o-mainBarTimeline__headerTabs" {
+                        a ."o-mainBarTimeline__headerTab"
+                            ."-active"[!show_about]
+                            href=(mode.to_path())
+                            aria-current=[(!show_about).then_some("page")]
+                        {
+                            (mode.label())
+                        }
+                        a ."o-mainBarTimeline__headerTab"
+                            ."-about"
+                            ."-active"[show_about]
+                            href=(format!("{}?tab=about", mode.to_path()))
+                            aria-current=[show_about.then_some("page")]
+                        {
+                            span ."o-mainBarTimeline__headerTabLabel" { (about_label) }
+                            span ."o-mainBarTimeline__headerTabCount" { (count) }
+                        }
+                    }
+                } @else if let Some(profile_id) = mode.profile_id() {
                     @let profile = self.get_social_profile(profile_id, &client_ref).await;
                     h1 ."o-mainBarTimeline__pageTitle" { (profile.display_name) }
                 } @else {
@@ -1044,6 +1190,9 @@ impl UiState {
                 }
                 // DEBUG: notification counting info (enable with ROSTRA_DEBUG_NOTIFICATIONS=1)
                 (debug_info.render())
+                @if let Some((_, _, Some(about_body))) = about_data {
+                    (about_body)
+                } @else {
                 div ."o-mainBarTimeline__switches" {
 
                     label ."o-mainBarTimeline__repliesLabel" for="show-replies" { "Replies" }
@@ -1118,6 +1267,7 @@ impl UiState {
                     { "More posts" }
                 } @else {
                     div id="load-more-posts" ."o-mainBarTimeline__rest -empty" {}
+                }
                 }
             }
         })

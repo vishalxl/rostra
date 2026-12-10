@@ -26,6 +26,11 @@ use crate::{SharedState, UiState};
 /// dpc's (Rostra author) RostraId as a string.
 const DPC_ROSTRA_ID: &str = "rse1okfyp4yj75i6riwbz86mpmbgna3f7qr66aj1njceqoigjabegy";
 
+pub(crate) enum FollowListEntry {
+    Following(rostra_core::event::content_kind::PersonasTagsSelector),
+    NotFollowing,
+}
+
 pub async fn get_settings() -> impl IntoResponse {
     Redirect::to("/settings/profile")
 }
@@ -699,29 +704,9 @@ impl UiState {
             rostra_core::event::content_kind::PersonasTagsSelector,
         )>,
     ) -> RequestResult<Markup> {
-        let client = self.client(session.id()).await?;
-        let client_ref = client.client_ref()?;
-
-        let mut followee_items = Vec::new();
-        for (followee_id, persona_selector) in followees {
-            let profile = self.get_social_profile_opt(followee_id, &client_ref).await;
-            let display_name = profile
-                .as_ref()
-                .map(|p| p.display_name.clone())
-                .unwrap_or_else(|| followee_id.to_string());
-            let event_id = profile
-                .as_ref()
-                .map(|p| p.event_id)
-                .unwrap_or(ShortEventId::ZERO);
-            followee_items.push((followee_id, display_name, event_id, persona_selector));
-        }
-
-        // Sort by display name
-        followee_items.sort_by_cached_key(|a| a.1.to_lowercase());
-
-        Ok(html! {
-            div id="followee-list" ."m-followeeList" {
-                @if followee_items.is_empty() {
+        if followees.is_empty() {
+            return Ok(html! {
+                div id="followee-list" ."m-followeeList" {
                     p ."o-settingsContent__empty" {
                         "You are not following anyone yet."
                     }
@@ -746,27 +731,81 @@ impl UiState {
                         .form_class("m-followeeList__actions")
                         .call())
                     }
+                }
+            });
+        }
+
+        let entries = followees
+            .into_iter()
+            .map(|(id, selector)| (id, FollowListEntry::Following(selector)))
+            .collect();
+        self.render_follow_people_list(
+            session,
+            entries,
+            Some("followee-list"),
+            "You are not following anyone yet.",
+        )
+        .await
+    }
+
+    pub(crate) async fn render_follow_people_list(
+        &self,
+        session: &UserSession,
+        entries: Vec<(RostraId, FollowListEntry)>,
+        list_id: Option<&str>,
+        empty_message: &str,
+    ) -> RequestResult<Markup> {
+        let client = self.client(session.id()).await?;
+        let client_ref = client.client_ref()?;
+
+        let mut items = Vec::with_capacity(entries.len());
+        for (person_id, entry) in entries {
+            let profile = self.get_social_profile_opt(person_id, &client_ref).await;
+            let display_name = profile
+                .as_ref()
+                .map(|p| p.display_name.clone())
+                .unwrap_or_else(|| person_id.to_string());
+            let event_id = profile
+                .as_ref()
+                .map(|p| p.event_id)
+                .unwrap_or(ShortEventId::ZERO);
+            items.push((person_id, display_name, event_id, entry));
+        }
+
+        items.sort_by_cached_key(|a| a.1.to_lowercase());
+        let ro = self.ro_mode(session);
+
+        Ok(html! {
+            div id=[list_id] ."m-followeeList" {
+                @if items.is_empty() {
+                    p ."o-settingsContent__empty" {
+                        (empty_message)
+                    }
                 } @else {
-                    @for (followee_id, display_name, event_id, selector) in &followee_items {
+                    @for (person_id, display_name, event_id, entry) in &items {
+                        @let following = matches!(entry, FollowListEntry::Following(_));
+                        @let label = if following { "Following..." } else { "Follow..." };
                         div ."m-followeeList__item" {
-                            (fragment::avatar("m-followeeList__avatar", self.avatar_url(*followee_id, *event_id), "Avatar"))
+                            (fragment::avatar("m-followeeList__avatar", self.avatar_url(*person_id, *event_id), "Avatar"))
                             div ."m-followeeList__info" {
                                 a ."m-followeeList__name"
-                                    href=(profile_url(*followee_id))
+                                    href=(profile_url(*person_id))
                                 {
                                     (display_name)
                                 }
-                                (Self::render_selector_summary(selector))
+                                @if let FollowListEntry::Following(selector) = entry {
+                                    (Self::render_selector_summary(selector))
+                                }
                             }
                             (fragment::ajax_button(
-                                &profile_follow_url(*followee_id),
+                                &profile_follow_url(*person_id),
                                 "get",
                                 "follow-dialog-content",
                                 "m-followeeList__followButton",
-                                "Following...",
+                                label,
                             )
-                            .disabled(self.ro_mode(session).to_disabled())
-                            .hidden_inputs(html! { input type="hidden" name="following" value="true" {} })
+                            .disabled(ro.to_disabled())
+                            .hidden_inputs(html! { input type="hidden" name="following" value=(following) {} })
                             .form_class("m-followeeList__actions")
                             .call())
                         }
