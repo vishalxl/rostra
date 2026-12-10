@@ -94,6 +94,7 @@ fn destination_group_renders_both_layouts_with_live_badges() {
     assert!(markup.contains("aria-current=\"page\""));
     assert!(markup.contains("href=\"/following\""));
     assert!(markup.contains("href=\"/following/mutual\""));
+    assert!(markup.contains("href=\"/following/power-2\""));
     assert!(markup.contains("href=\"/my\""));
     assert!(markup.contains("href=\"/my/posts\""));
     assert!(markup.contains("href=\"/my/replies\""));
@@ -101,7 +102,8 @@ fn destination_group_renders_both_layouts_with_live_badges() {
     assert!(markup.contains("-pending"));
     assert!(markup.contains("o-appNav__item -nested"));
 
-    for href in ["/my", "/my/posts", "/my/replies"] {
+    for href in ["/my", "/my/posts", "/my/replies", "/following/mutual", "/following/power-2"]
+    {
         assert_eq!(
             markup.matches(&format!("href=\"{href}\"")).count(),
             2,
@@ -116,7 +118,12 @@ fn destination_group_renders_both_layouts_with_live_badges() {
             .unwrap_or_else(|| panic!("{href} row exists"))
     };
 
-    for href in ["/my/posts", "/my/replies"] {
+    for href in [
+        "/my/posts",
+        "/my/replies",
+        "/following/mutual",
+        "/following/power-2",
+    ] {
         let row = find_row(href);
         assert!(
             row.contains("o-appNav__item -nested"),
@@ -128,17 +135,21 @@ fn destination_group_renders_both_layouts_with_live_badges() {
         );
     }
 
-    let mutual_count = markup.matches("href=\"/following/mutual\"").count();
+    // Each expandable group (My Timeline + Following) appears once per layout.
     assert_eq!(
-        mutual_count, 2,
-        "mutual row should appear in desktop and mobile nav"
+        markup.matches("class=\"o-appNav__subitems\"").count(),
+        4,
+        "My Timeline and Following groups should render in both nav layouts"
     );
-
-    let mutual_row = find_row("/following/mutual");
-    assert!(
-        !mutual_row.contains("o-appNav__count"),
-        "mutual row must not render a count span"
-    );
+    for label in ["My Timeline", "Following"] {
+        assert_eq!(
+            markup
+                .matches(&format!("aria-label=\"Show {label} views\""))
+                .count(),
+            2,
+            "the {label} group should expose a toggle in both layouts"
+        );
+    }
 }
 
 #[test]
@@ -167,6 +178,53 @@ fn my_timeline_group_precedes_following_and_nests_its_views() {
     assert!(position("/my") < position("/my/posts"));
     assert!(position("/my/posts") < position("/my/replies"));
     assert!(position("/my/replies") < position("/following"));
+    assert!(position("/following") < position("/following/mutual"));
+    assert!(position("/following/mutual") < position("/following/power-2"));
+    assert!(position("/following/power-2") < position("/network"));
+}
+
+#[test]
+fn expandable_groups_open_when_a_child_view_is_active() {
+    let open_groups = |markup: &str| markup.matches("class=\"o-appNav__subitems\" open").count();
+
+    let my_posts = timeline_destination_group(
+        Some(Destination::MyPosts),
+        PendingCounts::default(),
+        false,
+        None,
+    )
+    .into_string();
+    assert_eq!(
+        open_groups(&my_posts),
+        2,
+        "My Timeline should expand in both layouts when My posts is active"
+    );
+
+    let power2 = timeline_destination_group(
+        Some(Destination::FollowPower2),
+        PendingCounts::default(),
+        false,
+        None,
+    )
+    .into_string();
+    assert_eq!(
+        open_groups(&power2),
+        2,
+        "Following should expand in both layouts when Follow² is active"
+    );
+
+    let network = timeline_destination_group(
+        Some(Destination::Network),
+        PendingCounts::default(),
+        false,
+        None,
+    )
+    .into_string();
+    assert_eq!(
+        open_groups(&network),
+        0,
+        "flat destinations should not expand any group"
+    );
 }
 
 #[test]
@@ -199,6 +257,7 @@ fn composer_plus_buttons_share_the_blue_accent() {
         ("my-timeline", "circle-user"),
         ("my-posts", "pen-to-square"),
         ("my-replies", "reply"),
+        ("follow-power-2", "follow-power-2"),
     ] {
         let rule = stylesheet
             .split(&format!(".o-appNav__icon.-{key} {{"))

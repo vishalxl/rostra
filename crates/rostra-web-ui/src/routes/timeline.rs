@@ -130,6 +130,36 @@ pub async fn get_mutual(
     ))
 }
 
+pub async fn get_follow_power2(
+    state: State<SharedState>,
+    session: UserSession,
+    mut cookies: Cookies,
+    AjaxRequest(is_ajax): AjaxRequest,
+    Query(form): Query<TimelinePaginationInput>,
+) -> RequestResult<impl IntoResponse> {
+    let pagination = form.ts.and_then(|ts| {
+        form.event_id
+            .map(|event_id| TimelineCursor::EventTime(EventPaginationCursor { ts, event_id }))
+    });
+    Ok(Maud(
+        state
+            .render_timeline_page(
+                TimelineNavbar::SelfTimeline {
+                    hide_new_post_form: false,
+                    show_news_post_form: false,
+                },
+                pagination,
+                &session,
+                &mut cookies,
+                TimelineMode::FollowPower2,
+                is_ajax,
+                None,
+                None,
+            )
+            .await?,
+    ))
+}
+
 pub async fn get_network(
     state: State<SharedState>,
     session: UserSession,
@@ -715,7 +745,10 @@ impl UiState {
                     .show_news_post_form(show_news_post_form)
                     .collapse_new_post_form(matches!(
                         mode,
-                        TimelineMode::Followees | TimelineMode::Mutual | TimelineMode::Network
+                        TimelineMode::Followees
+                            | TimelineMode::Mutual
+                            | TimelineMode::FollowPower2
+                            | TimelineMode::Network
                     ))
                     .call()
                     .await?
@@ -805,6 +838,7 @@ impl UiState {
             }
             TimelineMode::Followees
             | TimelineMode::Mutual
+            | TimelineMode::FollowPower2
             | TimelineMode::Network
             | TimelineMode::Notifications => {
                 let rostra_id = client.rostra_id();
@@ -1204,6 +1238,7 @@ impl TimelineCursor {
 pub(crate) enum TimelineMode {
     Followees,
     Mutual,
+    FollowPower2,
     Network,
     News,
     Notifications,
@@ -1226,6 +1261,7 @@ impl TimelineMode {
         match self {
             TimelineMode::Followees => "/following".to_string(),
             TimelineMode::Mutual => "/following/mutual".to_string(),
+            TimelineMode::FollowPower2 => "/following/power-2".to_string(),
             TimelineMode::Network => "/network".to_string(),
             TimelineMode::News => "/news".to_string(),
             TimelineMode::Notifications => "/notifications".to_string(),
@@ -1239,6 +1275,7 @@ impl TimelineMode {
         match self {
             TimelineMode::Followees => Some(fragment::Destination::Following),
             TimelineMode::Mutual => Some(fragment::Destination::Mutual),
+            TimelineMode::FollowPower2 => Some(fragment::Destination::FollowPower2),
             TimelineMode::Network => Some(fragment::Destination::Network),
             TimelineMode::News => Some(fragment::Destination::News),
             TimelineMode::Notifications => Some(fragment::Destination::Notifications),
@@ -1258,6 +1295,7 @@ impl TimelineMode {
         match self {
             TimelineMode::Followees => "Following",
             TimelineMode::Mutual => "Mutual follow",
+            TimelineMode::FollowPower2 => "Follow²",
             TimelineMode::Network => "Network",
             TimelineMode::News => "News",
             TimelineMode::Notifications => "Notifications",
@@ -1361,6 +1399,28 @@ impl TimelineMode {
                     .filter(|(id, _)| followers.contains(id))
                     .collect();
                 author_matches_followees(self_id, followees)
+            }
+            TimelineMode::FollowPower2 => {
+                // Second-degree web of trust: my direct followees plus everyone
+                // they follow. Direct followees keep their persona-tag filters
+                // (same as Following); extended followees have no tag info, so
+                // all of their posts are included.
+                let (followees, extended) = client.db().get_followees_extended(self_id).await;
+                Box::new(move |post: &SocialPostRecord<SocialPost>| {
+                    if post.author == self_id {
+                        return false;
+                    }
+                    if extended.contains(&post.author) {
+                        return true;
+                    }
+                    followees.get(&post.author).is_some_and(|selector| {
+                        let tags = post.content.persona_tags();
+                        if tags.is_empty() {
+                            return true;
+                        }
+                        selector.matches_tags(&tags)
+                    })
+                })
             }
             TimelineMode::Network => Box::new(
                 // TODO: actually verify against extended followees

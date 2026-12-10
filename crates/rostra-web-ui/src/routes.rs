@@ -215,6 +215,7 @@ async fn sitemap_xml(state: State<SharedState>) -> impl IntoResponse {
         "/",
         "/following",
         "/following/mutual",
+        "/following/power-2",
         "/network",
         "/news",
         "/notifications",
@@ -273,6 +274,7 @@ pub fn route_handler(state: SharedState) -> Router<Arc<UiState>> {
         .route("/home", get(welcome::get_home))
         .route("/following", get(timeline::get_followees))
         .route("/following/mutual", get(timeline::get_mutual))
+        .route("/following/power-2", get(timeline::get_follow_power2))
         .route("/network", get(timeline::get_network))
         .route("/news", get(timeline::get_news))
         .route("/news/vote", post(timeline::post_news_vote))

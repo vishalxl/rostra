@@ -18,6 +18,7 @@ pub(crate) enum Destination {
     MyReplies,
     Following,
     Mutual,
+    FollowPower2,
     Network,
     News,
     Notifications,
@@ -26,19 +27,6 @@ pub(crate) enum Destination {
 }
 
 impl Destination {
-    pub(crate) const ALL: [Self; 10] = [
-        Self::MyTimeline,
-        Self::MyPosts,
-        Self::MyReplies,
-        Self::Following,
-        Self::Mutual,
-        Self::Network,
-        Self::News,
-        Self::Notifications,
-        Self::Shoutbox,
-        Self::Messages,
-    ];
-
     /// Stable token used for CSS icon classes and the Alpine badge component.
     pub(crate) fn key(self) -> &'static str {
         match self {
@@ -47,6 +35,7 @@ impl Destination {
             Self::MyReplies => "my-replies",
             Self::Following => "followees",
             Self::Mutual => "mutual",
+            Self::FollowPower2 => "follow-power-2",
             Self::Network => "network",
             Self::News => "news",
             Self::Notifications => "notifications",
@@ -62,6 +51,7 @@ impl Destination {
             Self::MyReplies => "/my/replies",
             Self::Following => "/following",
             Self::Mutual => "/following/mutual",
+            Self::FollowPower2 => "/following/power-2",
             Self::Network => "/network",
             Self::News => "/news",
             Self::Notifications => "/notifications",
@@ -77,6 +67,7 @@ impl Destination {
             Self::MyReplies => "My replies",
             Self::Following => "Following",
             Self::Mutual => "Mutual follow",
+            Self::FollowPower2 => "Follow²",
             Self::Network => "Network",
             Self::News => "News",
             Self::Notifications => "Notifications",
@@ -95,6 +86,7 @@ impl Destination {
             Self::MyTimeline | Self::MyPosts | Self::MyReplies => 0,
             Self::Following => counts.followees,
             Self::Mutual => 0,
+            Self::FollowPower2 => 0,
             Self::Network => counts.network,
             // News ranks posts rather than accumulating unread items.
             Self::News => 0,
@@ -106,14 +98,22 @@ impl Destination {
 
     /// Rendered as an indented sub-link of another destination.
     pub(crate) fn is_nested(self) -> bool {
-        matches!(self, Self::Mutual | Self::MyPosts | Self::MyReplies)
+        matches!(
+            self,
+            Self::Mutual | Self::MyPosts | Self::MyReplies | Self::FollowPower2
+        )
     }
 
     /// Whether the row renders a count span at all.
     pub(crate) fn shows_count(self) -> bool {
         !matches!(
             self,
-            Self::News | Self::Mutual | Self::MyTimeline | Self::MyPosts | Self::MyReplies
+            Self::News
+                | Self::Mutual
+                | Self::MyTimeline
+                | Self::MyPosts
+                | Self::MyReplies
+                | Self::FollowPower2
         )
     }
 }
@@ -173,23 +173,104 @@ fn timeline_destination_rows(
     feed_url: Option<&str>,
 ) -> Markup {
     html! {
-        @for destination in Destination::ALL {
-            @let key = destination.key();
-            @let label = destination.label();
-            @let count = destination.count(&counts);
-            @let has_badge = destination.has_badge();
-            @let is_active = active == Some(destination);
+        (destination_group_row(
+            Destination::MyTimeline,
+            &[Destination::MyPosts, Destination::MyReplies],
+            active,
+            counts,
+            live,
+        ))
+        (destination_group_row(
+            Destination::Following,
+            &[Destination::Mutual, Destination::FollowPower2],
+            active,
+            counts,
+            live,
+        ))
+        @for destination in [
+            Destination::Network,
+            Destination::News,
+            Destination::Notifications,
+            Destination::Shoutbox,
+            Destination::Messages,
+        ] {
+            (destination_link_row(destination, active, counts, live))
+        }
+        @if let Some(url) = feed_url {
+            a ."o-appNav__item" ."-feed" href=(url) title="Atom feed" aria-label="Atom feed" {
+                span ."o-appNav__icon" ."-feed" aria-hidden="true" {}
+                span ."o-appNav__label" { "Feed" }
+            }
+        }
+    }
+}
+
+/// Render a single destination row. Nested rows are indented and omit counts.
+fn destination_link_row(
+    destination: Destination,
+    active: Option<Destination>,
+    counts: PendingCounts,
+    live: bool,
+) -> Markup {
+    let key = destination.key();
+    let label = destination.label();
+    let count = destination.count(&counts);
+    let has_badge = destination.has_badge();
+    let is_active = active == Some(destination);
+    html! {
+        a ."o-appNav__item"
+            ."-active"[is_active]
+            ."-pending"[count > 0 && has_badge]
+            ."-nested"[destination.is_nested()]
+            href=(destination.path())
+            aria-current=[is_active.then_some("page")]
+            ":class"=[(live && has_badge).then(|| format!("{{ '-pending': {key} > 0 }}"))]
+        {
+            span ."o-appNav__icon" .(format!("-{key}")) aria-hidden="true" {}
+            span ."o-appNav__label" { (label) }
+            @if destination.shows_count() {
+                span ."o-appNav__count"
+                    x-text=[live.then(|| format!("formatCount({key})"))]
+                {
+                    @if count > 0 {
+                        (count.min(99))
+                        @if count >= 99 { "+" }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Render a destination that expands to reveal nested views via a right-aligned
+/// downward-arrow toggle. The disclosure opens by default when one of its child
+/// views is the active destination, so the active sub-tab stays visible.
+fn destination_group_row(
+    parent: Destination,
+    children: &[Destination],
+    active: Option<Destination>,
+    counts: PendingCounts,
+    live: bool,
+) -> Markup {
+    let key = parent.key();
+    let label = parent.label();
+    let count = parent.count(&counts);
+    let has_badge = parent.has_badge();
+    let is_active = active == Some(parent);
+    let child_active = active.is_some_and(|active| children.contains(&active));
+    let toggle_label = format!("Show {label} views");
+    html! {
+        div ."o-appNav__group" {
             a ."o-appNav__item"
                 ."-active"[is_active]
                 ."-pending"[count > 0 && has_badge]
-                ."-nested"[destination.is_nested()]
-                href=(destination.path())
+                href=(parent.path())
                 aria-current=[is_active.then_some("page")]
                 ":class"=[(live && has_badge).then(|| format!("{{ '-pending': {key} > 0 }}"))]
             {
                 span ."o-appNav__icon" .(format!("-{key}")) aria-hidden="true" {}
                 span ."o-appNav__label" { (label) }
-                @if destination.shows_count() {
+                @if parent.shows_count() {
                     span ."o-appNav__count"
                         x-text=[live.then(|| format!("formatCount({key})"))]
                     {
@@ -200,11 +281,18 @@ fn timeline_destination_rows(
                     }
                 }
             }
-        }
-        @if let Some(url) = feed_url {
-            a ."o-appNav__item" ."-feed" href=(url) title="Atom feed" aria-label="Atom feed" {
-                span ."o-appNav__icon" ."-feed" aria-hidden="true" {}
-                span ."o-appNav__label" { "Feed" }
+            details ."o-appNav__subitems" open[child_active] {
+                summary ."o-appNav__expandToggle"
+                    title=(toggle_label.clone())
+                    aria-label=(toggle_label)
+                {
+                    span ."o-appNav__expandIcon" aria-hidden="true" {}
+                }
+                div ."o-appNav__sublist" {
+                    @for &child in children {
+                        (destination_link_row(child, active, counts, live))
+                    }
+                }
             }
         }
     }

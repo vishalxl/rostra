@@ -597,6 +597,69 @@ img.u-userImage {
   font-size: 0.95em;
 }
 
+/* Expandable destination groups (My Timeline, Following) */
+.o-appNav__group {
+  position: relative;
+}
+
+.o-appNav__group > .o-appNav__item {
+  min-height: 2.5rem;
+  padding-right: 2.25rem;
+}
+
+.o-appNav__expandToggle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.5rem;
+  padding: 0;
+  list-style: none;
+  cursor: pointer;
+  border-radius: var(--border-radius-std);
+}
+
+.o-appNav__expandToggle::-webkit-details-marker {
+  display: none;
+}
+
+.o-appNav__expandToggle:hover {
+  background: var(--color-button-bg-hover);
+}
+
+.o-appNav__expandToggle:focus-visible {
+  outline: 2px solid var(--color-link);
+  outline-offset: 2px;
+}
+
+.o-appNav__expandIcon {
+  width: 0.7rem;
+  height: 0.7rem;
+  background: url('/assets/icons/arrow-right.svg') center/contain no-repeat;
+  filter: invert(var(--invert));
+  transform: rotate(90deg);
+}
+
+.o-appNav__subitems[open] .o-appNav__expandIcon {
+  transform: rotate(-90deg);
+}
+
+.o-appNav__sublist {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-top: 0.125rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .o-appNav__expandIcon {
+    transition: transform 150ms ease;
+  }
+}
+
 .o-appNav__icon {
   display: inline-block;
   flex: 0 0 auto;
@@ -623,6 +686,10 @@ img.u-userImage {
 
 .o-appNav__icon.-mutual {
   background: url('/assets/icons/right-left.svg') center/contain no-repeat;
+}
+
+.o-appNav__icon.-follow-power-2 {
+  background: url('/assets/icons/follow-power-2.svg') center/contain no-repeat;
 }
 
 .o-appNav__icon.-network {

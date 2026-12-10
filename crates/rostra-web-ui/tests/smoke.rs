@@ -185,7 +185,7 @@ async fn follow_timelines_collapse_new_post_composer_behind_toggle() {
     let driver = server.driver();
     let (_id, _) = driver.login_new_identity().await;
 
-    for path in ["/following", "/following/mutual", "/network"] {
+    for path in ["/following", "/following/mutual", "/following/power-2", "/network"] {
         let response = driver.get(path).await;
         assert_eq!(response.status(), 200, "{path}");
         let document = Html::parse_document(&response.text().await.unwrap());
@@ -280,6 +280,7 @@ async fn navigation_destinations_have_icons_and_accessible_labels_without_javasc
         (".o-appNav__item[href='/my/replies']", "My replies"),
         (".o-appNav__item[href='/following']", "Following"),
         (".o-appNav__item[href='/following/mutual']", "Mutual follow"),
+        (".o-appNav__item[href='/following/power-2']", "Follow²"),
         (".o-appNav__item[href='/network']", "Network"),
         (".o-appNav__item[href='/news']", "News"),
         (".o-appNav__item[href='/notifications']", "Notifications"),
@@ -323,7 +324,38 @@ async fn navigation_destinations_have_icons_and_accessible_labels_without_javasc
     assert_link_precedes(&document, "/my/posts", "/my/replies");
     assert_link_precedes(&document, "/my/replies", "/following");
     assert_link_precedes(&document, "/following", "/following/mutual");
-    assert_link_precedes(&document, "/following/mutual", "/network");
+    assert_link_precedes(&document, "/following/mutual", "/following/power-2");
+    assert_link_precedes(&document, "/following/power-2", "/network");
+
+    let response = driver.get("/following/power-2").await;
+    assert_eq!(response.status(), 200);
+    let power2_document = Html::parse_document(&response.text().await.unwrap());
+    assert!(
+        power2_document
+            .select(
+                &Selector::parse(
+                    ".o-appNav__item.-active[href='/following/power-2'][aria-current='page']"
+                )
+                .unwrap()
+            )
+            .next()
+            .is_some(),
+        "follow power 2 should be the active destination on its page"
+    );
+    assert!(
+        power2_document
+            .select(&Selector::parse(".o-appNav__item.-active[href='/following']").unwrap())
+            .next()
+            .is_none(),
+        "following should not be active on the follow power 2 page"
+    );
+    assert!(
+        power2_document
+            .select(&Selector::parse(".o-appNav__subitems[open]").unwrap())
+            .next()
+            .is_some(),
+        "the active follow power 2 sub-tab should keep its Following group expanded"
+    );
 
     let response = driver.get("/following/mutual").await;
     assert_eq!(response.status(), 200);
@@ -1401,7 +1433,13 @@ async fn timelines_support_head_and_followees_query_pagination() {
             .expect("store followed post");
     }
 
-    for path in ["/following", "/network", "/news", "/notifications"] {
+    for path in [
+        "/following",
+        "/following/power-2",
+        "/network",
+        "/news",
+        "/notifications",
+    ] {
         let response = driver.head(path).await;
         assert_eq!(response.status(), 200, "HEAD {path} should be successful");
     }
@@ -1467,9 +1505,12 @@ async fn explicit_news_url_remains_available() {
     let news = body
         .find("/news</loc>")
         .expect("sitemap should include News");
+    let power2 = body
+        .find("/following/power-2</loc>")
+        .expect("sitemap should include Follow²");
     assert!(
-        following < news,
-        "sitemap should list Following before News: {body}"
+        following < power2 && power2 < news,
+        "sitemap should list Following, Follow², then News: {body}"
     );
 }
 
