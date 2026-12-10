@@ -1785,6 +1785,56 @@ emoji-picker {
   height: 10rem;
 }
 
+.m-newPostFormDisclosure {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.m-newPostFormDisclosure__toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  list-style: none;
+  cursor: pointer;
+  background: var(--color-button-bg);
+  border: 1px solid var(--color-button-border);
+  border-radius: 999px;
+}
+
+.m-newPostFormDisclosure__toggle::-webkit-details-marker {
+  display: none;
+}
+
+.m-newPostFormDisclosure__toggle:hover {
+  background: var(--color-button-bg-hover);
+}
+
+.m-newPostFormDisclosure__toggle:focus-visible {
+  outline: 2px solid var(--color-text-default);
+  outline-offset: 2px;
+}
+
+.m-newPostFormDisclosure__icon {
+  width: 1rem;
+  height: 1rem;
+  background: url('/assets/icons/plus.svg') center/contain no-repeat;
+  filter: invert(var(--invert));
+}
+
+.m-newPostFormDisclosure[open] .m-newPostFormDisclosure__icon {
+  transform: rotate(45deg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .m-newPostFormDisclosure__icon {
+    transition: transform 150ms ease;
+  }
+}
+
 .m-newsVote {
   align-items: center;
   display: flex;

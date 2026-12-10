@@ -810,6 +810,26 @@ document.addEventListener("keydown", (e) => {
 });
 
 // =============================================================================
+// New post disclosure: focus the composer when it opens
+// =============================================================================
+
+// The `toggle` event does not bubble, so listen in the capture phase.
+document.addEventListener(
+  "toggle",
+  (event) => {
+    const disclosure = event.target;
+    if (
+      disclosure instanceof HTMLDetailsElement &&
+      disclosure.classList.contains("m-newPostFormDisclosure") &&
+      disclosure.open
+    ) {
+      disclosure.querySelector("#new-post-content")?.focus();
+    }
+  },
+  true,
+);
+
+// =============================================================================
 // Keyboard navigation (j/k/l/r) for timeline posts
 // =============================================================================
 
@@ -953,10 +973,12 @@ document.addEventListener("keydown", (e) => {
       history.back();
       return;
     } else if (e.key === "n") {
-      const textarea = document.getElementById("new-post-content");
-      if (textarea) {
+      const form = document.getElementById("new-post-form");
+      if (form) {
         e.preventDefault();
-        textarea.focus();
+        const disclosure = form.closest("details.m-newPostFormDisclosure");
+        if (disclosure) disclosure.open = true;
+        document.getElementById("new-post-content")?.focus();
       }
       return;
     }

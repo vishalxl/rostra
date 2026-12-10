@@ -1127,6 +1127,21 @@ impl UiState {
         Self::new_post_form_inner(ro, user_id, false)
     }
 
+    /// Render the standard new-post composer inside a collapsed disclosure.
+    pub(crate) fn new_post_form_disclosure(ro: RoMode, user_id: Option<RostraId>) -> Markup {
+        html! {
+            details ."m-newPostFormDisclosure" {
+                summary ."m-newPostFormDisclosure__toggle"
+                    title="New post"
+                    aria-label="New post"
+                {
+                    span ."m-newPostFormDisclosure__icon" aria-hidden="true" {}
+                }
+                (Self::new_post_form_inner(ro, user_id, false))
+            }
+        }
+    }
+
     fn new_post_form_inner(ro: RoMode, user_id: Option<RostraId>, clear_content: bool) -> Markup {
         html! {
             // Hidden form for new post preview updates (must be outside main form)

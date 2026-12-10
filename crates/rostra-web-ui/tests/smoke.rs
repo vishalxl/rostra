@@ -180,6 +180,78 @@ async fn profile_summary_actions_are_only_rendered_on_profile_pages() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn follow_timelines_collapse_new_post_composer_behind_toggle() {
+    let server = TestServer::start().await;
+    let driver = server.driver();
+    let (_id, _) = driver.login_new_identity().await;
+
+    for path in ["/following", "/following/mutual"] {
+        let response = driver.get(path).await;
+        assert_eq!(response.status(), 200, "{path}");
+        let document = Html::parse_document(&response.text().await.unwrap());
+        let disclosure = document
+            .select(&Selector::parse(".o-navBar details.m-newPostFormDisclosure").unwrap())
+            .next()
+            .unwrap_or_else(|| panic!("missing composer disclosure on {path}"));
+        assert!(
+            disclosure.value().attr("open").is_none(),
+            "{path} should render the composer collapsed"
+        );
+        assert!(
+            disclosure
+                .select(&Selector::parse("summary[aria-label='New post']").unwrap())
+                .next()
+                .is_some(),
+            "{path} should expose the disclosure toggle"
+        );
+        assert!(
+            disclosure
+                .select(&Selector::parse("#new-post-form").unwrap())
+                .next()
+                .is_some(),
+            "{path} should keep the composer inside the disclosure"
+        );
+    }
+
+    for path in ["/network", "/notifications"] {
+        let response = driver.get(path).await;
+        assert_eq!(response.status(), 200, "{path}");
+        let document = Html::parse_document(&response.text().await.unwrap());
+        assert!(
+            document
+                .select(&Selector::parse("#new-post-form").unwrap())
+                .next()
+                .is_some(),
+            "{path} should keep its composer"
+        );
+        assert!(
+            document
+                .select(&Selector::parse("details.m-newPostFormDisclosure").unwrap())
+                .next()
+                .is_none(),
+            "{path} must keep the always-visible composer"
+        );
+    }
+
+    let response = driver.get("/news").await;
+    assert_eq!(response.status(), 200);
+    let document = Html::parse_document(&response.text().await.unwrap());
+    assert!(
+        document
+            .select(&Selector::parse("#news-post-form").unwrap())
+            .next()
+            .is_some(),
+        "news should keep its own composer"
+    );
+    assert!(
+        document
+            .select(&Selector::parse("details.m-newPostFormDisclosure").unwrap())
+            .next()
+            .is_none(),
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn navigation_destinations_have_icons_and_accessible_labels_without_javascript() {
     let server = TestServer::start().await;
     let driver = server.driver();

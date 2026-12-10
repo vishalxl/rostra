@@ -416,6 +416,9 @@ impl UiState {
         /// If true, show the news post form in place of the regular post form.
         #[builder(default)]
         show_news_post_form: bool,
+        /// If true, render the regular post form inside a collapsed disclosure.
+        #[builder(default)]
+        collapse_new_post_form: bool,
     ) -> RequestResult<Markup> {
         let client = self.client(session.id()).await?;
         let client_ref = client.client_ref()?;
@@ -434,7 +437,11 @@ impl UiState {
                 @if show_news_post_form {
                     (self.news_post_form(ro_mode, Some(user_id)))
                 } @else if !hide_new_post_form {
-                    (self.new_post_form(None, ro_mode, Some(user_id)))
+                    @if collapse_new_post_form {
+                        (Self::new_post_form_disclosure(ro_mode, Some(user_id)))
+                    } @else {
+                        (self.new_post_form(None, ro_mode, Some(user_id)))
+                    }
                 }
             },
         ))
@@ -705,6 +712,10 @@ impl UiState {
                     .live(true)
                     .hide_new_post_form(hide_new_post_form)
                     .show_news_post_form(show_news_post_form)
+                    .collapse_new_post_form(matches!(
+                        mode,
+                        TimelineMode::Followees | TimelineMode::Mutual
+                    ))
                     .call()
                     .await?
             }

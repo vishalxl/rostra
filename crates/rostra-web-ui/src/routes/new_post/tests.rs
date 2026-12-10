@@ -22,6 +22,49 @@ fn cookie_test_id() -> RostraId {
 }
 
 #[test]
+fn new_post_form_disclosure_is_collapsed_by_default() {
+    let document = Html::parse_fragment(
+        &UiState::new_post_form_disclosure(RoMode::Rw, Some(cookie_test_id())).into_string(),
+    );
+
+    let disclosure = document
+        .select(&Selector::parse("details.m-newPostFormDisclosure").unwrap())
+        .next()
+        .expect("disclosure wrapper");
+    assert!(
+        disclosure.value().attr("open").is_none(),
+        "the composer must be collapsed by default"
+    );
+
+    let toggle = disclosure
+        .select(&Selector::parse("summary.m-newPostFormDisclosure__toggle").unwrap())
+        .next()
+        .expect("disclosure toggle");
+    assert_eq!(toggle.value().attr("aria-label"), Some("New post"));
+    assert_eq!(toggle.value().attr("title"), Some("New post"));
+
+    let icon = toggle
+        .select(&Selector::parse(".m-newPostFormDisclosure__icon").unwrap())
+        .next()
+        .expect("plus icon");
+    assert_eq!(icon.value().attr("aria-hidden"), Some("true"));
+
+    for selector in [
+        "#new-post-form",
+        "#new-post-content",
+        "#new-post-preview-form",
+    ] {
+        assert!(
+            disclosure
+                .select(&Selector::parse(selector).unwrap())
+                .next()
+                .is_some(),
+            "{selector} must be inside the disclosure"
+        );
+    }
+}
+
+#[test]
 fn new_post_tools_follow_posting_mode() {
     for (mode, user_id) in [
         (RoMode::Ro, None),
