@@ -959,6 +959,15 @@ img.u-userImage {
   color: var(--color-text-muted);
 }
 
+.o-mainBarTimeline__profileHeader {
+  background-color: var(--color-tab-inactive-bg);
+}
+
+.o-mainBarTimeline__profileHeader > .m-profileSummary {
+  padding: 0.75rem clamp(0.5rem, 2cqw, 1rem);
+  border-bottom: 1px solid var(--color-timeline-item-border);
+}
+
 .o-mainBarTimeline.-hideReplies .o-mainBarTimeline__item.-reply {
   display: none;
 }
@@ -1893,6 +1902,127 @@ emoji-picker {
   border: 1px solid var(--color-timeline-item-border);
   padding: .5rem .75rem;
   overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+
+.m-profileSummary__stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  font-size: 0.95rem;
+}
+
+.m-profileSummary__stat {
+  color: var(--color-text-muted);
+  text-decoration: none;
+}
+
+@media (hover: hover) {
+  .m-profileSummary__stat:hover {
+    color: var(--color-link);
+    text-decoration: underline;
+  }
+}
+
+.m-profileSummary__stat:focus-visible {
+  outline: 2px solid var(--color-link);
+  outline-offset: 2px;
+}
+
+.m-profileSummary__statCount {
+  color: var(--color-text-default);
+  font-weight: 600;
+}
+
+.m-profileSummary__bioWrap {
+  position: relative;
+  flex-basis: 100%;
+  width: 100%;
+}
+
+/* No-JS disclosure: the checkbox drives the collapsed/expanded bio. */
+.m-profileSummary__bioToggleInput {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.m-profileSummary__bio.-collapsed {
+  /* Four lines of body text; the toggle reveals the full bio. */
+  max-height: calc(1.6em * 4);
+  overflow: hidden;
+  padding-right: 2.5rem;
+}
+
+.m-profileSummary__bioToggleInput:checked ~ .m-profileSummary__bio {
+  max-height: none;
+  overflow: visible;
+}
+
+.m-profileSummary__bioToggle {
+  position: absolute;
+  right: 0.25rem;
+  bottom: 0.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 6px;
+  background: var(--color-timeline-bg);
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .m-profileSummary__bioToggle:hover {
+    background: var(--color-button-bg-hover);
+  }
+}
+
+.m-profileSummary__bioToggleInput:focus-visible ~ .m-profileSummary__bioToggle {
+  outline: 2px solid var(--color-link);
+  outline-offset: 2px;
+}
+
+.m-profileSummary__bioToggleIcon {
+  width: 1rem;
+  height: 1rem;
+  background: url('/assets/icons/chevron-down.svg') center/contain no-repeat;
+  filter: invert(var(--invert));
+  opacity: 0.65;
+  transform: rotate(0deg);
+  transition: transform 180ms ease;
+}
+
+.m-profileSummary__bioToggleInput:checked ~ .m-profileSummary__bioToggle .m-profileSummary__bioToggleIcon {
+  transform: rotate(180deg);
+}
+
+.m-profileSummary__bioToggleLabel {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.m-profileSummary__bioToggleLabel.-hide {
+  display: none;
+}
+
+.m-profileSummary__bioToggleInput:checked ~ .m-profileSummary__bioToggle .m-profileSummary__bioToggleLabel.-show {
+  display: none;
+}
+
+.m-profileSummary__bioToggleInput:checked ~ .m-profileSummary__bioToggle .m-profileSummary__bioToggleLabel.-hide {
+  display: inline;
 }
 
 .m-profileSummary__bio > :first-child,

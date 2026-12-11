@@ -180,6 +180,123 @@ async fn profile_summary_actions_are_only_rendered_on_profile_pages() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn profile_bio_is_collapsed_by_default_without_javascript() {
+    let server = TestServer::start().await;
+    let driver = server.driver();
+    let (author, secret) = driver.login_new_identity().await;
+
+    let response = driver
+        .api_post_json(
+            &format!("/api/{author}/update-social-profile-managed"),
+            Some(&secret.to_string()),
+            &json!({
+                "display_name": "Bio Owner",
+                "bio": "A long profile bio line. ".repeat(40),
+            }),
+        )
+        .await;
+    assert_eq!(response.status(), 200);
+
+    let response = driver.get(&format!("/profile/{}", author.to_short())).await;
+    assert_eq!(response.status(), 200);
+    let document = Html::parse_document(&response.text().await.unwrap());
+
+    let toggle = document
+        .select(
+            &Selector::parse(".m-profileSummary__bioToggleInput[type='checkbox']").unwrap(),
+        )
+        .next()
+        .expect("bio disclosure should use a no-JS checkbox toggle");
+    let toggle_id = toggle
+        .value()
+        .attr("id")
+        .expect("bio toggle should have an id");
+    assert!(
+        toggle.value().attr("checked").is_none(),
+        "bio should start collapsed"
+    );
+    assert!(
+        document
+            .select(&Selector::parse(".m-profileSummary__bio.-collapsed").unwrap())
+            .next()
+            .is_some(),
+        "bio should render the collapsed class without JavaScript"
+    );
+    let label = document
+        .select(&Selector::parse(&format!(".m-profileSummary__bioToggle[for='{toggle_id}']")).unwrap())
+        .next()
+        .expect("bio toggle should have a matching label");
+    assert!(
+        label
+            .select(&Selector::parse(".m-profileSummary__bioToggleIcon").unwrap())
+            .next()
+            .is_some(),
+        "bio toggle should expose the chevron icon"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn profile_follow_counts_link_to_dedicated_list_pages() {
+    let server = TestServer::start().await;
+    let driver = server.driver();
+    let (viewer, secret) = driver.login_new_identity().await;
+    let target = retain_test_identity(&server, viewer).await;
+    server
+        .client(viewer)
+        .await
+        .follow(secret, target, PersonasTagsSelector::default())
+        .await
+        .unwrap();
+
+    let response = driver.get(&format!("/profile/{}", viewer.to_short())).await;
+    assert_eq!(response.status(), 200);
+    let document = Html::parse_document(&response.text().await.unwrap());
+    let following = document
+        .select(
+            &Selector::parse(&format!(
+                ".m-profileSummary__stats a[href='/profile/{}/following']",
+                viewer.to_short()
+            ))
+            .unwrap(),
+        )
+        .next()
+        .expect("profile should link its following count");
+    assert!(
+        following.text().collect::<String>().contains('1'),
+        "the following link should show the count"
+    );
+
+    let response = driver
+        .get(&format!("/profile/{}/following", viewer.to_short()))
+        .await;
+    assert_eq!(response.status(), 200);
+    let body = response.text().await.unwrap();
+    assert!(
+        body.contains(&format!("href=\"/profile/{}\"", target.to_short())),
+        "the dedicated following page should list followees"
+    );
+
+    let response = driver
+        .get(&format!("/profile/{}/followers", target.to_short()))
+        .await;
+    assert_eq!(response.status(), 200);
+    let body = response.text().await.unwrap();
+    assert!(
+        body.contains(&format!("href=\"/profile/{}\"", viewer.to_short())),
+        "the dedicated followers page should list followers"
+    );
+
+    let response = driver
+        .get(&format!("/profile/{}/followers", target))
+        .await;
+    assert_eq!(response.status(), 308);
+    assert_eq!(
+        response.headers().get(header::LOCATION).unwrap(),
+        &format!("/profile/{}/followers", target.to_short())
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn follow_timelines_collapse_new_post_composer_behind_toggle() {
     let server = TestServer::start().await;
     let driver = server.driver();
@@ -2090,6 +2207,14 @@ async fn full_event_resource_urls_validate_and_canonicalize() {
                 "/profile/{}/follow?following=true&source=legacy",
                 author.to_short()
             ),
+        ),
+        (
+            format!("/profile/{author}/followers?source=legacy"),
+            format!("/profile/{}/followers?source=legacy", author.to_short()),
+        ),
+        (
+            format!("/profile/{author}/following?source=legacy"),
+            format!("/profile/{}/following?source=legacy", author.to_short()),
         ),
         (
             format!("/profile/{author}/avatar?v=legacy"),

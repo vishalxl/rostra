@@ -126,6 +126,16 @@ pub(crate) fn profile_replies_url(id: RostraId) -> String {
     format!("{}/replies", profile_url(id))
 }
 
+/// Return the canonical relative URL for a profile's followers list.
+pub(crate) fn profile_followers_url(id: RostraId) -> String {
+    format!("{}/followers", profile_url(id))
+}
+
+/// Return the canonical relative URL for a profile's following list.
+pub(crate) fn profile_following_url(id: RostraId) -> String {
+    format!("{}/following", profile_url(id))
+}
+
 /// Return the canonical relative URL for a profile avatar.
 pub(crate) fn avatar_url(id: RostraId, event_id: ShortEventId) -> String {
     format!("{}?v={event_id}", avatar_path(id))

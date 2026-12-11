@@ -11,20 +11,21 @@ use maud::{Markup, html};
 use rostra_client_db::social::EventPaginationCursor;
 use rostra_core::event::PersonaTag;
 use rostra_core::event::content_kind::PersonasTagsSelector;
-use rostra_core::id::RostraId;
+use rostra_core::id::{RostraId, ToShort};
 use serde::Deserialize;
 use tower_cookies::Cookies;
 
 use super::timeline::{
     PendingCounts, TimelineCursor, TimelineMode, TimelineNavbar, TimelinePaginationInput,
+    TimelineViewTab,
 };
 use super::unlock::session::{RoMode, UserSession};
 use super::{Maud, fragment};
 use crate::error::{ReadOnlyModeSnafu, RequestResult, UserRequestError};
 use crate::layout::{OpenGraphMeta, truncate_at_word_boundary};
 use crate::routes::url::{
-    RostraPathId, profile_follow_url, profile_posts_url, profile_replies_url, profile_url,
-    redirect_to_canonical,
+    RostraPathId, profile_follow_url, profile_followers_url, profile_following_url,
+    profile_posts_url, profile_replies_url, profile_url, redirect_to_canonical,
 };
 use crate::util::extractors::AjaxRequest;
 use crate::{SharedState, UiState};
@@ -34,12 +35,14 @@ enum ProfileTab {
     Timeline,
     Posts,
     Replies,
+    Followers,
+    Following,
 }
 
 impl ProfileTab {
     fn mode(self, id: RostraId) -> TimelineMode {
         match self {
-            Self::Timeline => TimelineMode::Profile(id),
+            Self::Timeline | Self::Followers | Self::Following => TimelineMode::Profile(id),
             Self::Posts => TimelineMode::ProfilePosts(id),
             Self::Replies => TimelineMode::ProfileReplies(id),
         }
@@ -50,6 +53,16 @@ impl ProfileTab {
             Self::Timeline => profile_url(id),
             Self::Posts => profile_posts_url(id),
             Self::Replies => profile_replies_url(id),
+            Self::Followers => profile_followers_url(id),
+            Self::Following => profile_following_url(id),
+        }
+    }
+
+    fn view_tab(self) -> TimelineViewTab {
+        match self {
+            Self::Followers => TimelineViewTab::Followers,
+            Self::Following => TimelineViewTab::Following,
+            Self::Timeline | Self::Posts | Self::Replies => TimelineViewTab::Posts,
         }
     }
 }
@@ -77,12 +90,13 @@ async fn render_profile_tab(
             source: UserRequestError::SomethingNotFound,
         }
     })?;
-    if let Some(response) = redirect_to_canonical(original_uri, tab.canonical_path(profile_id)) {
+    let canonical_path = tab.canonical_path(profile_id);
+    if let Some(response) = redirect_to_canonical(original_uri, canonical_path.clone()) {
         return Ok(response);
     }
     let profile = state.get_social_profile(profile_id, &client_ref).await;
 
-    let profile_url = state.absolute_url(&profile_url(profile_id));
+    let profile_url = state.absolute_url(&canonical_path);
     let avatar_url = state.absolute_url(&state.avatar_url(profile_id, profile.event_id));
     let description = truncate_at_word_boundary(&profile.bio, 200);
 
@@ -108,9 +122,11 @@ async fn render_profile_tab(
     })
     .to_string();
 
+    let view_tab = tab.view_tab();
+
     Ok(Maud(
         state
-            .render_timeline_page(
+            .render_timeline_page_with_tab(
                 TimelineNavbar::Profile(profile_id),
                 pagination,
                 session,
@@ -119,6 +135,7 @@ async fn render_profile_tab(
                 is_ajax,
                 Some(&og),
                 Some(&json_ld),
+                view_tab,
             )
             .await?,
     )
@@ -190,6 +207,52 @@ pub async fn get_profile_replies(
         profile_id,
         form,
         ProfileTab::Replies,
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+pub async fn get_profile_followers(
+    state: State<SharedState>,
+    session: UserSession,
+    mut cookies: Cookies,
+    AjaxRequest(is_ajax): AjaxRequest,
+    OriginalUri(original_uri): OriginalUri,
+    Path(profile_id): Path<RostraPathId>,
+    Form(form): Form<TimelinePaginationInput>,
+) -> RequestResult<impl IntoResponse> {
+    render_profile_tab(
+        &state,
+        &session,
+        &mut cookies,
+        is_ajax,
+        &original_uri,
+        profile_id,
+        form,
+        ProfileTab::Followers,
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+pub async fn get_profile_following(
+    state: State<SharedState>,
+    session: UserSession,
+    mut cookies: Cookies,
+    AjaxRequest(is_ajax): AjaxRequest,
+    OriginalUri(original_uri): OriginalUri,
+    Path(profile_id): Path<RostraPathId>,
+    Form(form): Form<TimelinePaginationInput>,
+) -> RequestResult<impl IntoResponse> {
+    render_profile_tab(
+        &state,
+        &session,
+        &mut cookies,
+        is_ajax,
+        &original_uri,
+        profile_id,
+        form,
+        ProfileTab::Following,
     )
     .await
 }
@@ -516,13 +579,19 @@ impl UiState {
         feed_url: Option<&str>,
     ) -> RequestResult<Markup> {
         let ro_mode = self.ro_mode(session);
+        let user_summary = if show_profile_actions {
+            self.render_self_profile_summary(session).await?
+        } else {
+            self.render_profile_summary(profile_id, session, ro_mode, false)
+                .await?
+        };
         Ok(crate::layout::render_app_navbar(
             None,
             html! {
                 (fragment::timeline_destination_group(active, counts, live, feed_url))
 
                 div ."o-navBar__userAccount" {
-                    (self.render_profile_summary(profile_id, session, ro_mode, show_profile_actions).await?)
+                    (user_summary)
                 }
             },
         ))
@@ -545,7 +614,17 @@ impl UiState {
             .await
             .iter()
             .any(|(id, _)| id == &profile_id);
+        let (followers_count, following_count) = if show_profile_actions {
+            let db = client.db()?;
+            let followers = db.get_followers(profile_id).await;
+            let followees = db.get_followees(profile_id).await;
+            (followers.len(), followees.len())
+        } else {
+            (0, 0)
+        };
         let rendered_bio = self.render_bio(client_ref, &profile.bio).await;
+        let has_bio = !profile.bio.trim().is_empty();
+        let bio_toggle_id = format!("profile-bio-toggle-{}", profile_id.to_short());
         Ok(html! {
             div id="profile-summary" ."m-profileSummary" {
                 (fragment::avatar("m-profileSummary__userImage", self.avatar_url(profile_id, profile.event_id), &format!("{}'s avatar", profile.display_name)))
@@ -565,6 +644,23 @@ impl UiState {
                                 .aria_label("Copy RostraId")
                                 .title("Copy RostraId")
                                 .call())
+                        }
+                    }
+
+                    @if show_profile_actions {
+                        div ."m-profileSummary__stats" {
+                            a ."m-profileSummary__stat"
+                                href=(profile_following_url(profile_id))
+                            {
+                                strong ."m-profileSummary__statCount" { (following_count) }
+                                " Following"
+                            }
+                            a ."m-profileSummary__stat"
+                                href=(profile_followers_url(profile_id))
+                            {
+                                strong ."m-profileSummary__statCount" { (followers_count) }
+                                " Followers"
+                            }
                         }
                     }
                 }
@@ -593,7 +689,27 @@ impl UiState {
                     }
                 }
 
-                div ."m-profileSummary__bio" { (rendered_bio) }
+                @if has_bio {
+                    @if show_profile_actions {
+                        div ."m-profileSummary__bioWrap" {
+                            input ."m-profileSummary__bioToggleInput"
+                                type="checkbox"
+                                id=(bio_toggle_id.as_str())
+                                autocomplete="off"
+                            ;
+                            div ."m-profileSummary__bio" ."-collapsed" {
+                                (rendered_bio)
+                            }
+                            label ."m-profileSummary__bioToggle" for=(bio_toggle_id.as_str()) {
+                                span ."m-profileSummary__bioToggleIcon" aria-hidden="true" {}
+                                span ."m-profileSummary__bioToggleLabel" ."-show" { "Show more" }
+                                span ."m-profileSummary__bioToggleLabel" ."-hide" { "Show less" }
+                            }
+                        }
+                    } @else {
+                        div ."m-profileSummary__bio" { (rendered_bio) }
+                    }
+                }
             }
 
         })

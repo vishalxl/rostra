@@ -285,6 +285,14 @@ pub fn route_handler(state: SharedState) -> Router<Arc<UiState>> {
         .route("/profile/{id}", get(profile::get_profile))
         .route("/profile/{id}/posts", get(profile::get_profile_posts))
         .route("/profile/{id}/replies", get(profile::get_profile_replies))
+        .route(
+            "/profile/{id}/followers",
+            get(profile::get_profile_followers),
+        )
+        .route(
+            "/profile/{id}/following",
+            get(profile::get_profile_following),
+        )
         .route("/profile/{id}/atom.xml", get(feeds::get_profile_feed_atom))
         .route(
             "/profile/{id}/follow",
