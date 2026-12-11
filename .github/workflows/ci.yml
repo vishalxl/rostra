@@ -1,4 +1,4 @@
-name: "Build and Release packages for Ubuntu and Windows"
+name: "Build and Release packages for Ubuntu, Windows and Android"
 
 on:
   push:
@@ -203,5 +203,106 @@ jobs:
           files: |
             rostra-windows-x86_64-*.zip
             rostra-assets-*.zip
+          prerelease: ${{ contains(github.ref, 'rc') }}
+          body: ${{ contains(github.ref, 'rc') && env.PRERELEASE_MESSAGE || '' }}
+
+  android:
+    name: "Build Android package"
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: write   # needed to create GitHub Releases on tag pushes
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: android
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --locked
+
+      - name: Set BUILD_ID to tag or commit hash
+        run: |
+          if [[ $GITHUB_REF_TYPE == "tag" ]]; then
+            echo "BUILD_ID=${GITHUB_REF_NAME}" >> $GITHUB_ENV
+          else
+            echo "BUILD_ID=${GITHUB_SHA}" >> $GITHUB_ENV
+          fi
+
+      - name: Configure Android NDK
+        run: |
+          if [ -z "${ANDROID_NDK_HOME:-}" ]; then
+            if [ -n "${ANDROID_NDK:-}" ]; then
+              echo "ANDROID_NDK_HOME=${ANDROID_NDK}" >> "$GITHUB_ENV"
+            elif [ -n "${ANDROID_NDK_ROOT:-}" ]; then
+              echo "ANDROID_NDK_HOME=${ANDROID_NDK_ROOT}" >> "$GITHUB_ENV"
+            elif [ -n "${ANDROID_NDK_LATEST_HOME:-}" ]; then
+              echo "ANDROID_NDK_HOME=${ANDROID_NDK_LATEST_HOME}" >> "$GITHUB_ENV"
+            else
+              ndk_home=$(ls -d "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/ndk/* | sort -V | tail -n1)
+              echo "ANDROID_NDK_HOME=${ndk_home}" >> "$GITHUB_ENV"
+            fi
+          fi
+
+      - name: Build rostra (release, Android)
+        run: |
+          mkdir -p dist
+          for abi in arm64-v8a x86_64; do
+            case "$abi" in
+              arm64-v8a) rust_target=aarch64-linux-android ;;
+              x86_64) rust_target=x86_64-linux-android ;;
+            esac
+            echo "Building $abi ($rust_target)"
+            cargo ndk --target "$abi" --platform 24 build --locked --release --bin rostra
+
+            package_dir="dist/rostra-android-$abi"
+            mkdir -p "$package_dir"
+            cp "target/$rust_target/release/rostra" "$package_dir/"
+
+            assets_dir=$(find "target/$rust_target/release/build" -type d -path '*rostra-web-ui*/out/assets' | head -n1)
+            echo "assets dir: ${assets_dir:-NOT FOUND}"
+            if [ -z "$assets_dir" ]; then
+              echo "web UI assets not found for $abi" >&2
+              exit 1
+            fi
+            cp -r "$assets_dir" "$package_dir/assets"
+
+            cat > "$package_dir/README.txt" <<EOF
+          Rostra for Android ($abi)
+
+          Extract the tarball and run from its directory inside Termux (or another
+          Android shell):
+
+            ./rostra --data-dir ./data web-ui --assets-dir ./assets --skip-xdg-open --listen 127.0.0.1:3377
+
+          Then open http://127.0.0.1:3377 in the device browser. Use
+          --listen 0.0.0.0:3377 to expose the web UI on your local network.
+          EOF
+          done
+
+      - name: Package tarballs
+        run: |
+          for abi in arm64-v8a x86_64; do
+            tar -C dist -czf "rostra-android-$abi-$BUILD_ID.tar.gz" "rostra-android-$abi"
+          done
+          sha256sum rostra-android-*.tar.gz
+
+      - name: Upload Android package
+        uses: actions/upload-artifact@v4
+        with:
+          name: "rostra-android"
+          path: "rostra-android-*.tar.gz"
+          if-no-files-found: error
+
+      - name: Release Android package
+        uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          files: "rostra-android-*.tar.gz"
           prerelease: ${{ contains(github.ref, 'rc') }}
           body: ${{ contains(github.ref, 'rc') && env.PRERELEASE_MESSAGE || '' }}
