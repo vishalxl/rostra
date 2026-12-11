@@ -250,6 +250,9 @@ jobs:
           fi
 
       - name: Build rostra (release, Android)
+        env:
+          # Bake a relative default so the extracted package finds ./assets.
+          ROSTRA_ASSETS_DIR: ./assets
         run: |
           mkdir -p dist
           for abi in arm64-v8a x86_64; do
@@ -278,7 +281,10 @@ jobs:
           Extract the tarball and run from its directory inside Termux (or another
           Android shell):
 
-            ./rostra --data-dir ./data web-ui --assets-dir ./assets --skip-xdg-open --listen 127.0.0.1:3377
+            ./rostra --data-dir ./data web-ui --skip-xdg-open --listen 127.0.0.1:3377
+
+          The tarball's assets/ directory is the default assets location. Pass
+          --assets-dir <path> (or set ROSTRA_ASSETS_DIR) to use another location.
 
           Then open http://127.0.0.1:3377 in the device browser. Use
           --listen 0.0.0.0:3377 to expose the web UI on your local network.

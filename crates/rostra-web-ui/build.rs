@@ -18,6 +18,18 @@ fn main() {
     println!("cargo::rustc-env=ROSTRA_SHARE_DIR={}", out_dir.display());
     println!("cargo:rerun-if-env-changed=ROSTRA_SHARE_DIR");
 
+    // Bake an optional runtime assets directory; the Android package uses a
+    // relative `./assets` so it works from the extracted directory.
+    println!("cargo:rerun-if-env-changed=ROSTRA_ASSETS_DIR");
+    if let Some(assets_dir) = env::var_os("ROSTRA_ASSETS_DIR")
+        && !assets_dir.is_empty()
+    {
+        println!(
+            "cargo::rustc-env=ROSTRA_ASSETS_DIR={}",
+            Path::new(&assets_dir).display()
+        );
+    }
+
     let assets_out_dir = out_dir.join("assets");
 
     std::fs::create_dir_all(&assets_out_dir).expect("Create out assets dir");

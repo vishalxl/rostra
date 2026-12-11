@@ -53,7 +53,9 @@ use tracing::info;
 const LOG_TARGET: &str = "rostra::web_ui";
 
 fn default_rostra_assets_dir() -> PathBuf {
-    PathBuf::from(env!("ROSTRA_SHARE_DIR")).join("assets")
+    option_env!("ROSTRA_ASSETS_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(env!("ROSTRA_SHARE_DIR")).join("assets"))
 }
 
 #[derive(Clone, Debug)]
