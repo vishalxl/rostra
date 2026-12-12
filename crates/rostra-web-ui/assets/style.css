@@ -2,6 +2,9 @@
   --link-color: oklch(33.68% 0.1567 257.82);
   --link-hover-color: oklch(33.68% 0.1567 351.52);
   --layout-break-width: 768px;
+  /* Left navigation rail, sized to roughly three times the longest
+     destination label ("Notifications"). */
+  --nav-rail-width: 18.75rem;
 
   --border-radius-std: 4px;
 }
@@ -423,7 +426,7 @@ img.u-userImage {
   }
 
   .o-pageLayout:has(> .o-navBar #new-post-form):has(> .o-mainBar) {
-    max-width: calc(440px + 50rem);
+    max-width: calc(var(--nav-rail-width) + 50rem);
     margin-inline: auto;
   }
 
@@ -437,23 +440,17 @@ img.u-userImage {
     padding-right: 5pt;
   }
 
+  /* Keep the destination rail compact instead of letting it grow with the
+     viewport. Scoped to the timeline-style navbars so Settings and the
+     message workspace keep their own widths. */
+  .o-pageLayout > .o-navBar:has(.o-appNavGroup) {
+    flex: 0 0 var(--nav-rail-width);
+    min-width: var(--nav-rail-width);
+    max-width: var(--nav-rail-width);
+  }
+
   .o-mainBar {
-    max-width: min(50rem, calc(100% - 280px));
-  }
-
-  .o-pageLayout:has(> .o-mainBar) > .o-navBar:has(#new-post-form) {
-    flex: 0 0 clamp(280px, calc(100% - 50rem), 440px);
-    max-width: 50%;
-  }
-
-  .o-pageLayout:has(> .o-mainBar) > .o-navBar:has(#new-post-form:focus-within) {
-    flex-basis: 50%;
-  }
-}
-
-@media (min-width: 768px) and (prefers-reduced-motion: no-preference) {
-  .o-pageLayout:has(> .o-mainBar) > .o-navBar:has(#new-post-form) {
-    transition: flex-basis 150ms ease;
+    max-width: min(50rem, calc(100% - var(--nav-rail-width)));
   }
 }
 
@@ -2335,21 +2332,27 @@ emoji-picker {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
+  width: 100%;
 }
 
+/* Composer toggle: three times wider than tall, capped to the nav rail. */
 .m-newPostFormDisclosure__toggle {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   justify-content: center;
-  width: 2.5rem;
-  height: 2.5rem;
-  padding: 0;
+  width: 100%;
+  max-width: var(--nav-rail-width);
+  aspect-ratio: 3 / 1;
+  margin-inline: auto;
+  padding: 0.25rem;
   list-style: none;
   cursor: pointer;
   color: white;
   background: var(--color-plus-accent);
   border: 1px solid var(--color-plus-accent);
-  border-radius: 999px;
+  border-radius: 0.75rem;
+  font-size: 1.1rem;
+  font-weight: 600;
 }
 
 .m-newPostFormDisclosure__toggle::-webkit-details-marker {
@@ -2366,21 +2369,42 @@ emoji-picker {
   outline-offset: 2px;
 }
 
-.m-newPostFormDisclosure__icon {
-  width: 1rem;
-  height: 1rem;
-  background: url('/assets/icons/plus.svg') center/contain no-repeat;
-  filter: invert(1);
+/* "Posting as" identity shown with a composer. */
+.m-newPostIdentity {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  min-width: 0;
+  font-size: 0.9rem;
+  opacity: 0.85;
 }
 
-.m-newPostFormDisclosure[open] .m-newPostFormDisclosure__icon {
-  transform: rotate(45deg);
+.m-newPostIdentity__label {
+  white-space: nowrap;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .m-newPostFormDisclosure__icon {
-    transition: transform 150ms ease;
-  }
+.m-newPostIdentity .m-profileSummary {
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+}
+
+.m-newPostIdentity .m-profileSummary__content {
+  flex-direction: row;
+  align-items: center;
+}
+
+.m-newPostIdentity .m-profileSummary__userImage {
+  width: 1.75rem;
+  height: 1.75rem;
+  margin: 0;
+}
+
+.m-newPostIdentity .m-profileSummary__displayName {
+  font-size: 0.95rem;
+  overflow-wrap: anywhere;
 }
 
 .m-newsVote {

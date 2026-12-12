@@ -484,22 +484,33 @@ impl UiState {
         let user_id = client_ref.rostra_id();
 
         let ro_mode = self.ro_mode(session);
+        // The signed-in identity is shown next to the composer instead of in
+        // the navigation column, so it stays out of the way while browsing.
+        let posting_as = if show_news_post_form || !hide_new_post_form {
+            Some(self.render_self_profile_summary(session).await?)
+        } else {
+            None
+        };
         Ok(crate::layout::render_app_navbar(
             None,
             html! {
                 (fragment::timeline_destination_group(active, counts, live, feed_url))
 
-                div ."o-navBar__profileSummary" {
-                    (self.render_self_profile_summary(session).await?)
-                }
-
                 @if show_news_post_form {
-                    (Self::news_post_form_disclosure(ro_mode, Some(user_id)))
+                    (Self::news_post_form_disclosure(
+                        ro_mode,
+                        Some(user_id),
+                        posting_as.clone(),
+                    ))
                 } @else if !hide_new_post_form {
                     @if collapse_new_post_form {
-                        (Self::new_post_form_disclosure(ro_mode, Some(user_id)))
+                        (Self::new_post_form_disclosure(
+                            ro_mode,
+                            Some(user_id),
+                            posting_as.clone(),
+                        ))
                     } @else {
-                        (self.new_post_form(None, ro_mode, Some(user_id)))
+                        (self.new_post_form(None, ro_mode, Some(user_id), posting_as.clone()))
                     }
                 }
             },
@@ -817,7 +828,6 @@ impl UiState {
                 self.render_navbar(
                     profile_id,
                     session,
-                    true,
                     mode.active(client_ref.rostra_id()),
                     pending_counts,
                     true,

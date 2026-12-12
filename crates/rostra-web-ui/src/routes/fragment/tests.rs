@@ -230,7 +230,7 @@ fn expandable_groups_open_when_a_child_view_is_active() {
 }
 
 #[test]
-fn composer_plus_buttons_share_the_blue_accent() {
+fn composer_toggle_uses_the_blue_accent_and_three_to_one_shape() {
     let stylesheet = include_str!("../../../assets/style.css");
 
     assert!(stylesheet.contains("--color-plus-accent:"));
@@ -245,15 +245,14 @@ fn composer_plus_buttons_share_the_blue_accent() {
         .0;
     assert!(toggle_rule.contains("var(--color-plus-accent)"));
     assert!(toggle_rule.contains("color: white;"));
-
-    let icon_rule = stylesheet
-        .split_once(".m-newPostFormDisclosure__icon {")
-        .expect("composer icon rule should exist")
-        .1
-        .split_once('}')
-        .expect("composer icon rule should be closed")
-        .0;
-    assert!(icon_rule.contains("filter: invert(1)"));
+    assert!(
+        toggle_rule.contains("aspect-ratio: 3 / 1"),
+        "the toggle should be three times wider than tall"
+    );
+    assert!(
+        toggle_rule.contains("max-width: var(--nav-rail-width)"),
+        "the toggle should match the compact navigation rail"
+    );
 
     for (key, icon) in [
         ("my-timeline", "circle-user"),

@@ -566,32 +566,38 @@ fn follow_form_selector(follow_type: &str, personas: &[String]) -> PersonasTagsS
 }
 
 impl UiState {
-    /// Render the viewed user's navbar, with actions only on profile pages.
-    #[allow(clippy::too_many_arguments)]
+    /// Render the viewed user's navbar.
+    ///
+    /// The signed-in user's own summary is deliberately omitted: the profile
+    /// page already prints it, and on narrow screens the two copies stack.
+    /// Pages that offer a composer show the identity next to it instead.
     pub(crate) async fn render_navbar(
         &self,
         profile_id: RostraId,
         session: &UserSession,
-        show_profile_actions: bool,
         active: Option<fragment::Destination>,
         counts: PendingCounts,
         live: bool,
         feed_url: Option<&str>,
     ) -> RequestResult<Markup> {
         let ro_mode = self.ro_mode(session);
-        let user_summary = if show_profile_actions {
-            self.render_self_profile_summary(session).await?
+        let user_summary = if profile_id == session.id() {
+            None
         } else {
-            self.render_profile_summary(profile_id, session, ro_mode, false)
-                .await?
+            Some(
+                self.render_profile_summary(profile_id, session, ro_mode, false)
+                    .await?,
+            )
         };
         Ok(crate::layout::render_app_navbar(
             None,
             html! {
                 (fragment::timeline_destination_group(active, counts, live, feed_url))
 
-                div ."o-navBar__userAccount" {
-                    (user_summary)
+                @if let Some(user_summary) = user_summary {
+                    div ."o-navBar__userAccount" {
+                        (user_summary)
+                    }
                 }
             },
         ))

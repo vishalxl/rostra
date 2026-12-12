@@ -79,21 +79,27 @@ welcome heading; they are not the application's default background.
 
 ## Composition and responsive behavior
 
-The normal workspace has a navigation/profile/composer column and a reading
+The normal workspace has a navigation/composer column and a reading
 column. At 768px and above, the layout becomes a row: navigation is sticky at
-the top, between 280px and 440px wide, while the main column is capped at 50rem
-and constrained to leave room for navigation. Below that breakpoint, the normal
-layout stacks and the main column takes the available width.
+the top, sized by `--nav-rail-width` (about three times the width of the
+"Notifications" label, currently 18.75rem) instead of growing with the viewport,
+while the main column is capped at 50rem and constrained to leave room for
+navigation. Below that breakpoint, the normal layout stacks and the main column
+takes the available width.
 
 The left column carries the timeline destinations (My Timeline, Following, Network,
 News, Notifications, Shoutbox, Messages) as icon-and-label links with right-aligned
 unread counts. "My posts", "My replies", "Mutual follow", and "Follow²" render as
 nested sub-links under My Timeline and Following (`/following/mutual`,
 `/following/power-2`); they are filtered views, not top-level destinations.
-They are ordinary navigation links, not a client-only tab widget. On narrow screens
-the list is replaced by a fixed, icon-only bottom tab bar (Following, Network,
-Notifications, Messages) with right-aligned badges; the remaining destinations and
-the Home/Support/Settings controls live in a no-JavaScript slide-up "More" sheet.
+They are ordinary navigation links, not a client-only tab widget. The composer
+sits directly under the destination list as a wide, rounded "Post" button
+(three times wider than tall); opening it reveals the form and a "Posting as"
+identity line, so the signed-in user is not duplicated in the rail. On narrow
+screens the list is replaced by a fixed, icon-only bottom tab bar (Following,
+Network, Notifications, Messages) with right-aligned badges; the remaining
+destinations and the Home/Support/Settings controls live in a no-JavaScript
+slide-up "More" sheet.
 The bar is hidden on desktop, and `MOBILE_TABS_DOCK_AT_TOP` plus the `-top`
 modifier move it to the top edge when preferred. Sibling views (Following / Mutual
 / Follow² and the self profile's Timeline / Posts / Replies) appear as a

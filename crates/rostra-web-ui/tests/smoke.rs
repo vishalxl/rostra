@@ -80,16 +80,29 @@ async fn profile_summary_actions_are_only_rendered_on_profile_pages() {
     let (viewer, _) = driver.login_new_identity().await;
     let target = retain_test_identity(&server, viewer).await;
 
-    for path in ["/following", "/network", "/news", "/shoutbox"] {
+    for path in ["/following", "/network", "/news"] {
         let response = driver.get(path).await;
         assert_eq!(response.status(), 200, "{path}");
         let document = Html::parse_document(&response.text().await.unwrap());
+        let disclosure = document
+            .select(&Selector::parse(".o-navBar details.m-newPostFormDisclosure").unwrap())
+            .next()
+            .unwrap_or_else(|| panic!("{path} must collapse its composer"));
         assert!(
-            document
-                .select(&Selector::parse("#self-profile-summary a[href]").unwrap())
+            disclosure
+                .select(
+                    &Selector::parse(".m-newPostIdentity #self-profile-summary a[href]").unwrap()
+                )
                 .next()
                 .is_some(),
-            "{path} must preserve the self-profile link"
+            "{path} must show the posting identity inside the composer"
+        );
+        assert!(
+            document
+                .select(&Selector::parse(".o-navBar__profileSummary").unwrap())
+                .next()
+                .is_none(),
+            "{path} must not print the self identity in the nav column"
         );
         assert!(
             document
@@ -99,6 +112,17 @@ async fn profile_summary_actions_are_only_rendered_on_profile_pages() {
             "{path} must omit the action container"
         );
     }
+
+    let response = driver.get("/shoutbox").await;
+    assert_eq!(response.status(), 200);
+    let document = Html::parse_document(&response.text().await.unwrap());
+    assert!(
+        document
+            .select(&Selector::parse("#self-profile-summary").unwrap())
+            .next()
+            .is_none(),
+        "the shoutbox has no composer, so it should not print the posting identity"
+    );
 
     for id in [viewer, target] {
         let response = driver.get(&format!("/profile/{}", id.to_short())).await;
@@ -314,13 +338,11 @@ async fn follow_timelines_collapse_new_post_composer_behind_toggle() {
             disclosure.value().attr("open").is_none(),
             "{path} should render the composer collapsed"
         );
-        assert!(
-            disclosure
-                .select(&Selector::parse("summary[aria-label='New post']").unwrap())
-                .next()
-                .is_some(),
-            "{path} should expose the disclosure toggle"
-        );
+        let toggle = disclosure
+            .select(&Selector::parse("summary[aria-label='New post']").unwrap())
+            .next()
+            .unwrap_or_else(|| panic!("{path} should expose the disclosure toggle"));
+        assert_eq!(toggle.text().collect::<String>(), "Post");
         assert!(
             disclosure
                 .select(&Selector::parse("#new-post-form").unwrap())
@@ -359,13 +381,11 @@ async fn follow_timelines_collapse_new_post_composer_behind_toggle() {
         disclosure.value().attr("open").is_none(),
         "news should render the composer collapsed"
     );
-    assert!(
-        disclosure
-            .select(&Selector::parse("summary[aria-label='New news post']").unwrap())
-            .next()
-            .is_some(),
-        "news should expose the news composer toggle"
-    );
+    let toggle = disclosure
+        .select(&Selector::parse("summary[aria-label='New news post']").unwrap())
+        .next()
+        .expect("news should expose the news composer toggle");
+    assert_eq!(toggle.text().collect::<String>(), "Post");
     assert!(
         disclosure
             .select(&Selector::parse("#news-post-form").unwrap())
@@ -1068,12 +1088,13 @@ async fn profile_and_post_json_ld_keep_hostile_profile_text_as_data() {
     let response = driver.get(&post_path).await;
     assert_eq!(response.status(), 200);
     let post_page = Html::parse_document(&response.text().await.unwrap());
-    assert!(
-        post_page
-            .select(&Selector::parse("#profile-summary a[href]").unwrap())
-            .next()
-            .is_some(),
-        "post pages must preserve the author profile link"
+    let author_link = post_page
+        .select(&Selector::parse(".m-postView__header a.u-displayName[href]").unwrap())
+        .next()
+        .expect("post pages must preserve the author profile link");
+    assert_eq!(
+        author_link.value().attr("href"),
+        Some(profile_path.as_str())
     );
     assert!(
         post_page

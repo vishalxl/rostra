@@ -504,7 +504,6 @@ pub async fn get_single_post(
             .render_navbar(
                 author,
                 &session,
-                false,
                 None,
                 PendingCounts::default(),
                 false,

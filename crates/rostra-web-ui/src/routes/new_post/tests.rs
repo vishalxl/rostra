@@ -24,7 +24,7 @@ fn cookie_test_id() -> RostraId {
 #[test]
 fn new_post_form_disclosure_is_collapsed_by_default() {
     let document = Html::parse_fragment(
-        &UiState::new_post_form_disclosure(RoMode::Rw, Some(cookie_test_id())).into_string(),
+        &UiState::new_post_form_disclosure(RoMode::Rw, Some(cookie_test_id()), None).into_string(),
     );
 
     let disclosure = document
@@ -42,12 +42,7 @@ fn new_post_form_disclosure_is_collapsed_by_default() {
         .expect("disclosure toggle");
     assert_eq!(toggle.value().attr("aria-label"), Some("New post"));
     assert_eq!(toggle.value().attr("title"), Some("New post"));
-
-    let icon = toggle
-        .select(&Selector::parse(".m-newPostFormDisclosure__icon").unwrap())
-        .next()
-        .expect("plus icon");
-    assert_eq!(icon.value().attr("aria-hidden"), Some("true"));
+    assert_eq!(toggle.text().collect::<String>(), "Post");
 
     for selector in [
         "#new-post-form",
@@ -65,9 +60,29 @@ fn new_post_form_disclosure_is_collapsed_by_default() {
 }
 
 #[test]
+fn composer_disclosure_shows_posting_identity() {
+    let identity = maud::html! {
+        div id="self-profile-summary" { "Posting owner" }
+    };
+    let document = Html::parse_fragment(
+        &UiState::new_post_form_disclosure(RoMode::Rw, Some(cookie_test_id()), Some(identity))
+            .into_string(),
+    );
+    let disclosure = document
+        .select(&Selector::parse("details.m-newPostFormDisclosure").unwrap())
+        .next()
+        .expect("disclosure wrapper");
+    let identity = disclosure
+        .select(&Selector::parse(".m-newPostIdentity #self-profile-summary").unwrap())
+        .next()
+        .expect("posting identity inside the composer");
+    assert_eq!(identity.text().collect::<String>(), "Posting owner");
+}
+
+#[test]
 fn news_post_form_disclosure_is_collapsed_by_default() {
     let document = Html::parse_fragment(
-        &UiState::news_post_form_disclosure(RoMode::Rw, Some(cookie_test_id())).into_string(),
+        &UiState::news_post_form_disclosure(RoMode::Rw, Some(cookie_test_id()), None).into_string(),
     );
 
     let disclosure = document
@@ -85,12 +100,7 @@ fn news_post_form_disclosure_is_collapsed_by_default() {
         .expect("disclosure toggle");
     assert_eq!(toggle.value().attr("aria-label"), Some("New news post"));
     assert_eq!(toggle.value().attr("title"), Some("New news post"));
-
-    let icon = toggle
-        .select(&Selector::parse(".m-newPostFormDisclosure__icon").unwrap())
-        .next()
-        .expect("plus icon");
-    assert_eq!(icon.value().attr("aria-hidden"), Some("true"));
+    assert_eq!(toggle.text().collect::<String>(), "Post");
 
     for selector in [
         "#news-post-form",

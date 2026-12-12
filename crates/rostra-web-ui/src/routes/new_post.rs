@@ -1119,35 +1119,61 @@ impl UiState {
         _notification: impl Into<Option<Markup>>,
         ro: RoMode,
         user_id: Option<RostraId>,
+        posting_as: Option<Markup>,
     ) -> Markup {
-        Self::new_post_form_inner(ro, user_id, false)
+        html! {
+            (Self::new_post_posting_as(posting_as))
+            (Self::new_post_form_inner(ro, user_id, false))
+        }
+    }
+
+    /// Render the identity line that tells the author who they post as.
+    fn new_post_posting_as(posting_as: Option<Markup>) -> Markup {
+        html! {
+            @if let Some(identity) = posting_as {
+                div ."m-newPostIdentity" {
+                    span ."m-newPostIdentity__label" { "Posting as" }
+                    (identity)
+                }
+            }
+        }
     }
 
     /// Render the standard new-post composer inside a collapsed disclosure.
-    pub(crate) fn new_post_form_disclosure(ro: RoMode, user_id: Option<RostraId>) -> Markup {
+    pub(crate) fn new_post_form_disclosure(
+        ro: RoMode,
+        user_id: Option<RostraId>,
+        posting_as: Option<Markup>,
+    ) -> Markup {
         html! {
             details ."m-newPostFormDisclosure" {
                 summary ."m-newPostFormDisclosure__toggle"
                     title="New post"
                     aria-label="New post"
                 {
-                    span ."m-newPostFormDisclosure__icon" aria-hidden="true" {}
+                    "Post"
                 }
+                (Self::new_post_posting_as(posting_as))
                 (Self::new_post_form_inner(ro, user_id, false))
             }
         }
     }
 
     /// Render the News composer inside a collapsed disclosure.
-    pub(crate) fn news_post_form_disclosure(ro: RoMode, user_id: Option<RostraId>) -> Markup {
+    pub(crate) fn news_post_form_disclosure(
+        ro: RoMode,
+        user_id: Option<RostraId>,
+        posting_as: Option<Markup>,
+    ) -> Markup {
         html! {
             details ."m-newPostFormDisclosure" {
                 summary ."m-newPostFormDisclosure__toggle"
                     title="New news post"
                     aria-label="New news post"
                 {
-                    span ."m-newPostFormDisclosure__icon" aria-hidden="true" {}
+                    "Post"
                 }
+                (Self::new_post_posting_as(posting_as))
                 (Self::news_post_form_inner(ro, user_id, false))
             }
         }
