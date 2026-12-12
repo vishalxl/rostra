@@ -707,7 +707,7 @@ document.addEventListener(
     ["r", "Reply to post"],
     ["h / \u2190", "Go back"],
     ["n", "New post"],
-    ["1-5", "Switch tab"],
+    ["1-4 / 1-7", "Switch destination"],
     ["q", "Home"],
     ["Ctrl+Enter", "Preview / submit"],
     ["Ctrl+Shift+Enter", "Publish from preview"],
@@ -787,6 +787,16 @@ document.addEventListener(
 
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
+
+  // The mobile "More" sheet behaves like an overlay, so Escape dismisses it.
+  const openSheet = document.querySelector(".o-mobileSheet[open]");
+  if (openSheet) {
+    e.preventDefault();
+    const summary = openSheet.querySelector(":scope > summary");
+    openSheet.removeAttribute("open");
+    summary?.focus();
+    return;
+  }
 
   const el = document.activeElement;
   if (!el || el.tagName !== "TEXTAREA") return;
@@ -953,11 +963,17 @@ document.addEventListener(
 
     // Page-global shortcuts (work on any page)
     if (e.key >= "1" && e.key <= "9") {
-      const nav = [...document.querySelectorAll(".o-appNav")].find(
-        (el) => el.offsetParent !== null,
+      const nav = [...document.querySelectorAll(".o-appNav, .o-mobileTabs")].find(
+        // `offsetParent` is null for fixed elements, so check painted boxes
+        // instead; this also excludes `display: none` copies.
+        (el) => el.getClientRects().length > 0,
       );
       if (!nav) return;
-      const links = [...nav.querySelectorAll("a[href]:not(.-nested)")];
+      // The mobile bar only exposes its own tabs; the "More" sheet links stay
+      // out of the numeric shortcut order.
+      const links = nav.matches(".o-mobileTabs")
+        ? [...nav.querySelectorAll(":scope > a[href]")]
+        : [...nav.querySelectorAll("a[href]:not(.-nested)")];
       const tabIdx = parseInt(e.key, 10) - 1;
       if (tabIdx < links.length) {
         e.preventDefault();
@@ -1087,7 +1103,8 @@ function applyAriaKeyShortcuts() {
     [".m-postView__replyToButton", "r"],
     [".o-previewDialog__submitButton", "Control+Shift+Enter"],
     [".m-personaTagSelect", "j k ArrowDown ArrowUp"],
-    [".o-appNav", "1 2 3 4 5 6"],
+    [".o-appNav", "1 2 3 4 5 6 7"],
+    [".o-mobileTabs", "1 2 3 4"],
   ];
   for (const [sel, key] of mappings) {
     document.querySelectorAll(sel).forEach((el) => {
@@ -1118,11 +1135,16 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  // Close action menus on click outside
+  // Close action menus and the mobile sheet on click outside
   document.addEventListener("click", (e) => {
     document.querySelectorAll(".m-postView__actionMenu[open]").forEach((menu) => {
       if (!menu.contains(e.target)) {
         menu.removeAttribute("open");
+      }
+    });
+    document.querySelectorAll(".o-mobileSheet[open]").forEach((sheet) => {
+      if (!sheet.contains(e.target)) {
+        sheet.removeAttribute("open");
       }
     });
   });

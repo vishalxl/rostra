@@ -385,6 +385,72 @@ async fn navigation_destinations_have_icons_and_accessible_labels_without_javasc
     assert_eq!(response.status(), 200);
     let document = Html::parse_document(&response.text().await.unwrap());
 
+    let tab_bar = document
+        .select(&Selector::parse(".o-mobileTabs").unwrap())
+        .next()
+        .expect("mobile screens should expose a destination tab bar");
+    for (href, label) in [
+        ("/following", "Following"),
+        ("/network", "Network"),
+        ("/notifications", "Notifications"),
+        ("/messages", "Messages"),
+    ] {
+        let tab = tab_bar
+            .select(&Selector::parse(&format!(".o-mobileTabs__item[href='{href}']")).unwrap())
+            .next()
+            .unwrap_or_else(|| panic!("missing mobile tab {href}"));
+        assert!(
+            tab.select(&Selector::parse(".o-mobileTabs__label").unwrap())
+                .next()
+                .is_some_and(|label_el| label_el.text().any(|text| text.trim() == label)),
+            "{label} should keep a screen-reader label"
+        );
+        assert!(
+            tab.select(&Selector::parse(".o-appNav__icon[aria-hidden='true']").unwrap())
+                .next()
+                .is_some(),
+            "{label} should keep its decorative icon"
+        );
+    }
+    assert!(
+        tab_bar
+            .select(&Selector::parse(".o-mobileTabs__item.-active[href='/following']").unwrap())
+            .next()
+            .is_some(),
+        "Following should be selected in the mobile bar"
+    );
+    assert!(
+        document
+            .select(&Selector::parse(".o-sectionTabs__item.-active[href='/following']").unwrap())
+            .next()
+            .is_some(),
+        "Following should expose its sibling-view slider"
+    );
+
+    let more_sheet = document
+        .select(&Selector::parse("details.o-mobileSheet").unwrap())
+        .next()
+        .expect("the More sheet should be rendered as a disclosure");
+    assert!(
+        more_sheet
+            .select(
+                &Selector::parse(
+                    ".o-mobileSheet__utilities .o-topNav__item[href='/settings/profile']",
+                )
+                .unwrap(),
+            )
+            .next()
+            .is_some(),
+        "the More sheet should keep Home/Support/Settings reachable"
+    );
+    assert!(
+        more_sheet
+            .select(&Selector::parse(".o-appNav.-mobile .o-appNav__item[href='/news']").unwrap())
+            .next()
+            .is_some(),
+        "the More sheet should keep the full destination list"
+    );
+
     for (selector, label) in [
         (".o-topNav__item[href='/']", "Home"),
         (
@@ -473,6 +539,18 @@ async fn navigation_destinations_have_icons_and_accessible_labels_without_javasc
             .is_some(),
         "the active follow power 2 sub-tab should keep its Following group expanded"
     );
+    assert!(
+        power2_document
+            .select(
+                &Selector::parse(
+                    ".o-sectionTabs__item.-active[href='/following/power-2'][aria-current='page']"
+                )
+                .unwrap()
+            )
+            .next()
+            .is_some(),
+        "the Follow² view should be selected in the section slider"
+    );
 
     let response = driver.get("/following/mutual").await;
     assert_eq!(response.status(), 200);
@@ -495,6 +573,18 @@ async fn navigation_destinations_have_icons_and_accessible_labels_without_javasc
             .next()
             .is_none(),
         "following should not be active on the mutual follow page"
+    );
+    assert!(
+        mutual_document
+            .select(
+                &Selector::parse(
+                    ".o-sectionTabs__item.-active[href='/following/mutual'][aria-current='page']"
+                )
+                .unwrap()
+            )
+            .next()
+            .is_some(),
+        "the Mutual view should be selected in the section slider"
     );
 
     for path in [
@@ -601,6 +691,7 @@ async fn navigation_destinations_have_icons_and_accessible_labels_without_javasc
         ("network", "users"),
         ("news", "newspaper"),
         ("shoutbox", "bullhorn"),
+        ("more", "bars"),
     ] {
         assert!(
             stylesheet.contains(&format!(
@@ -640,6 +731,9 @@ async fn navigation_destinations_have_icons_and_accessible_labels_without_javasc
     ));
     assert!(stylesheet.contains(".o-appNav__count:empty {"));
     assert!(stylesheet.contains(".o-appNav.-desktop {\n    display: none;\n  }"));
+    assert!(stylesheet.contains(".o-mobileTabs.-top"));
+    assert!(stylesheet.contains(".o-mobileSheet__panel"));
+    assert!(stylesheet.contains(".o-sectionTabs__item.-active"));
     assert!(
         !stylesheet.contains(".o-mainBarTimeline__tabs"),
         "the top destination strip must not remain"
@@ -697,6 +791,18 @@ async fn my_timeline_views_redirect_to_profile_tabs_with_active_navigation() {
                 .is_some(),
             "{path} should mark {active} active"
         );
+        assert!(
+            document
+                .select(
+                    &Selector::parse(&format!(
+                        ".o-sectionTabs__item.-active[href='{path}'][aria-current='page']"
+                    ))
+                    .unwrap()
+                )
+                .next()
+                .is_some(),
+            "{path} should mark its profile section slider active"
+        );
     }
 
     let response = driver.get(&format!("/profile/{short}/posts")).await;
@@ -733,6 +839,13 @@ async fn my_timeline_views_redirect_to_profile_tabs_with_active_navigation() {
             .next()
             .is_none(),
         "another identity's posts should not mark My posts active"
+    );
+    assert!(
+        document
+            .select(&Selector::parse(".o-sectionTabs").unwrap())
+            .next()
+            .is_none(),
+        "the profile section slider is scoped to the viewer's own profile"
     );
 
     server.shutdown().await;

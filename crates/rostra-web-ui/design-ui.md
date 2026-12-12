@@ -85,15 +85,22 @@ the top, between 280px and 440px wide, while the main column is capped at 50rem
 and constrained to leave room for navigation. Below that breakpoint, the normal
 layout stacks and the main column takes the available width.
 
-The left column carries the six timeline destinations (Following, Network, News,
-Notifications, Shoutbox, Messages) as icon-and-label links with right-aligned
-unread counts. "Mutual follow" is rendered as a nested sub-link under Following
-(`/following/mutual`) — it is a filtered view, not a seventh top-level destination.
+The left column carries the timeline destinations (My Timeline, Following, Network,
+News, Notifications, Shoutbox, Messages) as icon-and-label links with right-aligned
+unread counts. "My posts", "My replies", "Mutual follow", and "Follow²" render as
+nested sub-links under My Timeline and Following (`/following/mutual`,
+`/following/power-2`); they are filtered views, not top-level destinations.
 They are ordinary navigation links, not a client-only tab widget. On narrow screens
-they collapse into a no-JavaScript “Menu” disclosure so the reading column stays
-above the fold; the desktop list is hidden there. Nested sub-links are part of the
-same rendered list but are excluded from the numeric keyboard shortcuts (the 1–6
-keys keep targeting the six top-level destinations). Profile pages add an Atom feed
+the list is replaced by a fixed, icon-only bottom tab bar (Following, Network,
+Notifications, Messages) with right-aligned badges; the remaining destinations and
+the Home/Support/Settings controls live in a no-JavaScript slide-up "More" sheet.
+The bar is hidden on desktop, and `MOBILE_TABS_DOCK_AT_TOP` plus the `-top`
+modifier move it to the top edge when preferred. Sibling views (Following / Mutual
+/ Follow² and the self profile's Timeline / Posts / Replies) appear as a
+horizontally scrolling link strip at the top of the reading column. Nested
+sub-links are part of the same rendered list but are excluded from the numeric
+keyboard shortcuts (1–7 target the top-level destinations on desktop, 1–4 on the
+mobile bar). Profile pages add an Atom feed
 row. Settings pages keep only their own grouped settings navigation (with the Back
 link) in the left column and omit the destination list. The reading surface uses a
 plain page heading rather than a sticky destination strip.
@@ -171,8 +178,8 @@ coverage, not a claim of a completed accessibility audit.
 
 Preserve native semantics and keyboard operation. Existing patterns include
 `aria-current` on active destinations, accessible names for icon-only back
-links, a no-JavaScript disclosure for narrow navigation, and component-level
-`:focus-visible` outlines. For new work, check:
+links, the icon-only mobile bar with a no-JavaScript "More" sheet, and
+component-level `:focus-visible` outlines. For new work, check:
 
 1. Focus remains visible and follows a sensible order after full-page or
    fragment updates; dialogs are keyboard-dismissable where used.

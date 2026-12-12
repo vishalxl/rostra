@@ -50,7 +50,7 @@ impl UiState {
         html! {
             head {
                 meta charset="utf-8";
-                meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content";
+                meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content";
                 meta name="color-scheme" content="light dark";
                 @if noindex {
                     meta name="robots" content="noindex";
@@ -245,7 +245,10 @@ pub(crate) fn render_app_navbar(aria_label: Option<&str>, content: Markup) -> Ma
 }
 
 /// Render the common Home, Support, and Settings controls.
-fn render_top_nav() -> Markup {
+///
+/// Also reused by the mobile "More" sheet, so the controls stay reachable when
+/// the top row is hidden on narrow screens.
+pub(crate) fn render_top_nav() -> Markup {
     html! {
         div ."o-topNav" {
             a ."o-topNav__item" href="/" {

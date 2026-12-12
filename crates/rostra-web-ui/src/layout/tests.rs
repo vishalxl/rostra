@@ -81,7 +81,9 @@ fn viewport_requests_layout_resize_for_interactive_widgets() {
 
     assert_eq!(
         viewport.value().attr("content"),
-        Some("width=device-width, initial-scale=1.0, interactive-widget=resizes-content")
+        Some(
+            "width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content"
+        )
     );
 }
 #[test]

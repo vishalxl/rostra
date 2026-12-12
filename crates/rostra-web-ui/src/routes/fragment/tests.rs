@@ -1,4 +1,4 @@
-use super::{Destination, button, timeline_destination_group};
+use super::{Destination, SectionTab, button, section_tabs, timeline_destination_group};
 use crate::routes::timeline::PendingCounts;
 
 #[test]
@@ -90,7 +90,9 @@ fn destination_group_renders_both_layouts_with_live_badges() {
     ));
     assert!(markup.contains("@badges:updated.window=\"onUpdate($event.detail)\""));
     assert!(markup.contains("class=\"o-appNav -desktop\""));
-    assert!(markup.contains("class=\"o-appNavDisclosure\""));
+    assert!(markup.contains("class=\"o-mobileTabs\""));
+    assert!(markup.contains("class=\"o-mobileSheet\""));
+    assert!(markup.contains("class=\"o-mobileSheet__utilities\""));
     assert!(markup.contains("aria-current=\"page\""));
     assert!(markup.contains("href=\"/following\""));
     assert!(markup.contains("href=\"/following/mutual\""));
@@ -271,4 +273,74 @@ fn composer_plus_buttons_share_the_blue_accent() {
             "the {key} row should use the {icon} icon"
         );
     }
+}
+
+#[test]
+fn mobile_tabs_mark_parent_views_and_the_more_sheet() {
+    fn bar_markup(markup: &str) -> &str {
+        markup
+            .split_once("class=\"o-mobileTabs\"")
+            .expect("mobile bar")
+            .1
+            .split_once("class=\"o-mobileSheet\"")
+            .expect("more sheet")
+            .0
+    }
+
+    let markup = timeline_destination_group(
+        Some(Destination::Mutual),
+        PendingCounts::default(),
+        false,
+        None,
+    )
+    .into_string();
+    let bar = bar_markup(&markup);
+    assert!(
+        bar.contains("class=\"o-mobileTabs__item -active\" href=\"/following\""),
+        "the Following tab should stay selected for its Mutual view"
+    );
+    assert!(bar.contains("aria-current=\"page\""));
+    assert!(!bar.contains("href=\"/news\""));
+    assert!(!markup.contains("class=\"o-mobileTabs__item -more -active\""));
+
+    let markup = timeline_destination_group(
+        Some(Destination::News),
+        PendingCounts::default(),
+        false,
+        None,
+    )
+    .into_string();
+    assert!(
+        markup.contains("class=\"o-mobileTabs__item -more -active\""),
+        "More should be selected for destinations inside the sheet"
+    );
+    assert!(markup.contains("class=\"o-mobileSheet__panel\""));
+}
+
+#[test]
+fn section_tabs_render_native_links_and_mark_the_current_view() {
+    let markup = section_tabs(
+        "Following views",
+        &[
+            SectionTab {
+                label: "All",
+                href: "/following",
+                active: false,
+            },
+            SectionTab {
+                label: "Mutual",
+                href: "/following/mutual",
+                active: true,
+            },
+        ],
+    )
+    .into_string();
+
+    assert!(markup.contains("class=\"o-sectionTabs\""));
+    assert!(markup.contains("aria-label=\"Following views\""));
+    assert!(markup.contains(
+        "class=\"o-sectionTabs__item -active\" href=\"/following/mutual\" aria-current=\"page\""
+    ));
+    assert!(!markup.contains("href=\"/following\" aria-current"));
+    assert!(!markup.contains("<button"));
 }

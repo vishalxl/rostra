@@ -1208,6 +1208,7 @@ impl UiState {
         let debug_info = debug_info.unwrap_or_default();
         let client = self.client(session.id()).await?;
         let client_ref = client.client_ref()?;
+        let self_id = client_ref.rostra_id();
 
         let show_about = view_tab == TimelineViewTab::About;
         let about_data = self
@@ -1295,6 +1296,12 @@ impl UiState {
                     }
                 } @else {
                     h1 ."o-mainBarTimeline__pageTitle" { (mode.label()) }
+                }
+                @if let Some(section_tabs) = follow_section_tabs(mode) {
+                    (section_tabs)
+                }
+                @if let Some(section_tabs) = self_profile_section_tabs(mode, self_id) {
+                    (section_tabs)
                 }
                 // DEBUG: notification counting info (enable with ROSTRA_DEBUG_NOTIFICATIONS=1)
                 (debug_info.render())
@@ -1490,6 +1497,73 @@ impl TimelineCursor {
             }
         }
     }
+}
+
+/// Sibling-view slider for the Following feeds.
+fn follow_section_tabs(mode: TimelineMode) -> Option<Markup> {
+    let active = match mode {
+        TimelineMode::Followees => 0,
+        TimelineMode::Mutual => 1,
+        TimelineMode::FollowPower2 => 2,
+        _ => return None,
+    };
+    Some(fragment::section_tabs(
+        "Following views",
+        &[
+            fragment::SectionTab {
+                label: "All",
+                href: "/following",
+                active: active == 0,
+            },
+            fragment::SectionTab {
+                label: "Mutual",
+                href: "/following/mutual",
+                active: active == 1,
+            },
+            fragment::SectionTab {
+                label: "Follow²",
+                href: "/following/power-2",
+                active: active == 2,
+            },
+        ],
+    ))
+}
+
+/// Sibling-view slider for the viewer's own profile.
+fn self_profile_section_tabs(mode: TimelineMode, self_id: RostraId) -> Option<Markup> {
+    let profile_id = match mode {
+        TimelineMode::Profile(id)
+        | TimelineMode::ProfilePosts(id)
+        | TimelineMode::ProfileReplies(id)
+            if id == self_id =>
+        {
+            id
+        }
+        _ => return None,
+    };
+    let timeline = profile_url(profile_id);
+    let posts = profile_posts_url(profile_id);
+    let replies = profile_replies_url(profile_id);
+    Some(fragment::section_tabs(
+        "Profile views",
+        &[
+            fragment::SectionTab {
+                label: "Timeline",
+                href: &timeline,
+                active: matches!(mode, TimelineMode::Profile(_)),
+            },
+            fragment::SectionTab {
+                label: "Posts",
+                href: &posts,
+                active: matches!(mode, TimelineMode::ProfilePosts(_)),
+            },
+            fragment::SectionTab {
+                label: "Replies",
+                href: &replies,
+                active: matches!(mode, TimelineMode::ProfileReplies(_)),
+            },
+        ],
+    ))
 }
 
 #[derive(Copy, Clone, PartialEq, Eq, Hash, Debug)]

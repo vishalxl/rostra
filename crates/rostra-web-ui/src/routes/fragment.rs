@@ -118,11 +118,53 @@ impl Destination {
     }
 }
 
+/// Dock the mobile tab bar at the top of the viewport instead of the bottom.
+///
+/// The stylesheet flips the bar position, the sheet direction, the safe-area
+/// insets, and the page padding for the `-top` modifier, so this one constant
+/// is all that needs to change to move the bar.
+const MOBILE_TABS_DOCK_AT_TOP: bool = false;
+
+/// Destinations pinned directly on the mobile tab bar. Everything else stays
+/// reachable from the "More" sheet.
+const MOBILE_TABS: [Destination; 4] = [
+    Destination::Following,
+    Destination::Network,
+    Destination::Notifications,
+    Destination::Messages,
+];
+
+/// A single link in the horizontal sibling-view slider.
+pub(crate) struct SectionTab<'a> {
+    pub(crate) label: &'a str,
+    pub(crate) href: &'a str,
+    pub(crate) active: bool,
+}
+
+/// Render a horizontally scrollable row of links for sibling views.
+///
+/// Every tab is an ordinary link, so the slider works without JavaScript and
+/// degrades to a plain wrapping row when scrolling is unsupported.
+pub(crate) fn section_tabs(aria_label: &str, tabs: &[SectionTab<'_>]) -> Markup {
+    html! {
+        nav ."o-sectionTabs" aria-label=(aria_label) {
+            @for tab in tabs {
+                a ."o-sectionTabs__item" ."-active"[tab.active]
+                    href=(tab.href)
+                    aria-current=[tab.active.then_some("page")]
+                {
+                    (tab.label)
+                }
+            }
+        }
+    }
+}
+
 /// Render the shared timeline destinations in the left navigation column.
 ///
 /// A desktop list is always visible above the mobile breakpoint. Narrow
-/// screens get a no-JavaScript disclosure instead, so the links never push the
-/// reading column below the fold by default.
+/// screens get a fixed icon tab bar plus a no-JavaScript "More" sheet, so the
+/// reading column stays above the fold and badges stay visible.
 ///
 /// Live callers supply counts for the surrounding `badgeCounts` Alpine
 /// component. Private pages can use ordinary server counts without opening an
@@ -152,14 +194,90 @@ pub(crate) fn timeline_destination_group(
                 h2 ."o-appNav__heading" { "Browse" }
                 (timeline_destination_rows(active, counts, live, feed_url))
             }
-            details ."o-appNavDisclosure" {
-                summary ."o-appNavDisclosure__summary" {
-                    span ."o-appNavDisclosure__chevron" aria-hidden="true" {}
-                    span ."o-appNavDisclosure__label" { "Menu" }
-                    span ."o-appNavDisclosure__current" { (active.map_or("Menu", Destination::label)) }
+            nav ."o-mobileTabs" ."-top"[MOBILE_TABS_DOCK_AT_TOP] aria-label="Primary" {
+                @for destination in MOBILE_TABS {
+                    (mobile_tab_row(destination, active, counts, live))
                 }
-                nav ."o-appNav" ."-mobile" aria-label="Timeline destinations" {
-                    (timeline_destination_rows(active, counts, live, feed_url))
+                details ."o-mobileSheet" {
+                    summary ."o-mobileTabs__item" ."-more"
+                        ."-active"[mobile_more_active(active)]
+                        title="More"
+                    {
+                        span ."o-appNav__icon" ."-more" aria-hidden="true" {}
+                        span ."o-mobileTabs__label" { "More" }
+                    }
+                    div ."o-mobileSheet__panel" {
+                        h2 ."o-mobileSheet__heading" { "Menu" }
+                        nav ."o-appNav" ."-mobile" aria-label="Timeline destinations" {
+                            (timeline_destination_rows(active, counts, live, feed_url))
+                        }
+                        div ."o-mobileSheet__utilities" {
+                            (crate::layout::render_top_nav())
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Whether a mobile tab should appear selected for the current destination.
+/// Group parents stay selected while one of their nested views is active.
+fn mobile_tab_active(destination: Destination, active: Option<Destination>) -> bool {
+    match destination {
+        Destination::Following => matches!(
+            active,
+            Some(Destination::Following | Destination::Mutual | Destination::FollowPower2)
+        ),
+        _ => active == Some(destination),
+    }
+}
+
+/// Whether the "More" sheet contains the current destination.
+fn mobile_more_active(active: Option<Destination>) -> bool {
+    matches!(
+        active,
+        Some(
+            Destination::MyTimeline
+                | Destination::MyPosts
+                | Destination::MyReplies
+                | Destination::News
+                | Destination::Shoutbox
+        )
+    )
+}
+
+/// Render one icon-only tab in the mobile bar.
+fn mobile_tab_row(
+    destination: Destination,
+    active: Option<Destination>,
+    counts: PendingCounts,
+    live: bool,
+) -> Markup {
+    let key = destination.key();
+    let label = destination.label();
+    let count = destination.count(&counts);
+    let has_badge = destination.has_badge();
+    let is_active = mobile_tab_active(destination, active);
+    html! {
+        a ."o-mobileTabs__item"
+            ."-active"[is_active]
+            ."-pending"[count > 0 && has_badge]
+            href=(destination.path())
+            aria-current=[is_active.then_some("page")]
+            title=(label)
+            ":class"=[(live && has_badge).then(|| format!("{{ '-pending': {key} > 0 }}"))]
+        {
+            span ."o-appNav__icon" .(format!("-{key}")) aria-hidden="true" {}
+            span ."o-mobileTabs__label" { (label) }
+            @if has_badge {
+                span ."o-mobileTabs__count"
+                    x-text=[live.then(|| format!("formatCount({key})"))]
+                {
+                    @if count > 0 {
+                        (count.min(99))
+                        @if count >= 99 { "+" }
+                    }
                 }
             }
         }

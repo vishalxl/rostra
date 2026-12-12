@@ -764,6 +764,10 @@ img.u-userImage {
   background: url('/assets/icons/rss.svg') center/contain no-repeat;
 }
 
+.o-appNav__icon.-more {
+  background: url('/assets/icons/bars.svg') center/contain no-repeat;
+}
+
 .o-appNav__label {
   min-width: 0;
   overflow: hidden;
@@ -786,60 +790,216 @@ img.u-userImage {
   font-weight: 600;
 }
 
-.o-appNavDisclosure {
+/* Mobile destination strip. The bar is fixed and mobile-only; the `-top`
+   modifier (toggled by `fragment::MOBILE_TABS_DOCK_AT_TOP`) flips it, the
+   sheet direction, the safe-area insets, and the page padding. */
+.o-mobileTabs {
   display: none;
 }
 
-.o-appNavDisclosure__summary {
+.o-mobileTabs__item {
+  position: relative;
   display: flex;
+  flex: 1 1 0;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.6rem 0.75rem;
-  cursor: pointer;
+  justify-content: center;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0.25rem;
   list-style: none;
-  background: var(--color-tab-inactive-bg);
-  border: 1px solid var(--color-timeline-item-border);
-  border-radius: var(--border-radius-std);
-  font-weight: 600;
+  color: var(--color-text-default);
+  text-decoration: none;
+  border-radius: 6px;
+  cursor: pointer;
 }
 
-.o-appNavDisclosure__summary::-webkit-details-marker {
+.o-mobileTabs__item::-webkit-details-marker {
   display: none;
 }
 
-.o-appNavDisclosure__chevron {
-  width: 0.75rem;
-  height: 0.75rem;
-  background: url('/assets/icons/arrow-right.svg') center/contain no-repeat;
-  filter: invert(var(--invert));
-  transform: rotate(90deg);
+.o-mobileTabs__item:focus-visible {
+  outline: 2px solid var(--color-link);
+  outline-offset: 2px;
 }
 
-.o-appNavDisclosure[open] .o-appNavDisclosure__chevron {
-  transform: rotate(-90deg);
+.o-mobileTabs__item.-active {
+  color: var(--color-link);
 }
 
-.o-appNavDisclosure__label {
-  flex: 0 0 auto;
+.o-mobileTabs__item.-active::after {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 1.25rem;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--color-link);
+  content: "";
 }
 
-.o-appNavDisclosure__current {
-  margin-left: auto;
+.o-mobileTabs.-top .o-mobileTabs__item.-active::after {
+  inset-block-start: auto;
+  inset-block-end: 0;
+}
+
+.o-mobileTabs .o-appNav__icon {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+.o-mobileTabs__label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.o-mobileTabs__count {
+  position: absolute;
+  inset-block-start: 0.1rem;
+  inset-inline-start: calc(50% + 0.35rem);
+  min-width: 1rem;
+  padding: 0 0.25rem;
+  border-radius: 999px;
+  background: var(--color-link);
+  color: var(--color-bg-default);
+  font-size: 0.65rem;
+  line-height: 1rem;
+  text-align: center;
+}
+
+.o-mobileTabs__count:empty {
+  display: none;
+}
+
+/* The sheet wrapper fills the bar like the other tabs so its summary keeps an
+   equal share of the row. The panel itself is positioned, so opening it never
+   grows the bar. */
+.o-mobileSheet {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.o-mobileSheet__panel {
+  position: fixed;
+  inset-inline: 0;
+  inset-block-end: calc(3.25rem + env(safe-area-inset-bottom));
+  z-index: 119;
+  max-block-size: min(75dvh, 34rem);
+  padding: 0.5rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--color-bg-default);
+  border: 1px solid var(--color-timeline-item-border);
+  border-radius: var(--border-radius-std) var(--border-radius-std) 0 0;
+  box-shadow: 0 -4px 16px var(--shadow-color);
+}
+
+.o-mobileTabs.-top .o-mobileSheet__panel {
+  inset-block-end: auto;
+  inset-block-start: calc(3.25rem + env(safe-area-inset-top));
+  border-radius: 0 0 var(--border-radius-std) var(--border-radius-std);
+  box-shadow: 0 4px 16px var(--shadow-color);
+}
+
+.o-mobileSheet__heading {
+  margin: 0.25rem 0.75rem 0.5rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
   color: var(--color-text-muted);
-  font-weight: 400;
 }
 
-.o-appNavDisclosure > .o-appNav {
+.o-mobileSheet .o-appNav {
+  padding: 0;
+  background: transparent;
+  border: 0;
+}
+
+.o-mobileSheet__utilities {
   margin-top: 0.5rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--color-timeline-item-border);
+}
+
+.o-mobileSheet__utilities .o-topNav {
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 0.125rem;
+}
+
+.o-mobileSheet__utilities .o-topNav__item {
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 6px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .o-mobileSheet[open] > .o-mobileSheet__panel {
+    animation: o-mobileSheet-in 160ms ease-out;
+  }
+}
+
+@keyframes o-mobileSheet-in {
+  from {
+    opacity: 0.6;
+    translate: 0 1rem;
+  }
 }
 
 @media (max-width: 767px) {
-  .o-appNav.-desktop {
+  .o-mobileTabs {
+    position: fixed;
+    inset-inline: 0;
+    inset-block-end: 0;
+    z-index: 120;
+    display: flex;
+    justify-content: space-around;
+    gap: 0.125rem;
+    padding: 0.25rem 0.5rem calc(0.25rem + env(safe-area-inset-bottom));
+    background: var(--color-timeline-bg);
+    border-top: 1px solid var(--color-timeline-item-border);
+  }
+
+  .o-mobileTabs.-top {
+    inset-block-end: auto;
+    inset-block-start: 0;
+    padding: calc(0.25rem + env(safe-area-inset-top)) 0.5rem 0.25rem;
+    border-top: 0;
+    border-bottom: 1px solid var(--color-timeline-item-border);
+  }
+
+  body:has(.o-mobileTabs) .o-pageLayout {
+    padding-bottom: calc(3.25rem + env(safe-area-inset-bottom));
+  }
+
+  /* `container-type: inline-size` makes the navbar the containing block for
+     fixed descendants, so drop containment where the fixed bar lives. */
+  .o-navBar:has(.o-mobileTabs) {
+    container-type: normal;
+  }
+
+  body:has(.o-mobileTabs.-top) .o-pageLayout {
+    padding-top: calc(3.25rem + env(safe-area-inset-top));
+    padding-bottom: 0;
+  }
+
+  .o-navBar:has(.o-mobileTabs) > .o-topNav {
     display: none;
   }
 
-  .o-appNavDisclosure {
-    display: block;
+  .o-appNavGroup:has(> .o-mobileTabs) {
+    display: contents;
+  }
+
+  .o-appNav.-desktop {
+    display: none;
   }
 }
 
@@ -881,6 +1041,51 @@ img.u-userImage {
   font-weight: 600;
   background-color: var(--color-tab-inactive-bg);
   border-bottom: 1px solid var(--color-timeline-item-border);
+}
+
+.o-sectionTabs {
+  display: flex;
+  gap: 0.375rem;
+  padding: 0.5rem;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  background-color: var(--color-tab-inactive-bg);
+  border-bottom: 1px solid var(--color-timeline-item-border);
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+}
+
+.o-sectionTabs::-webkit-scrollbar {
+  display: none;
+}
+
+.o-sectionTabs__item {
+  flex: 0 0 auto;
+  padding: 0.25rem 0.75rem;
+  border: 1px solid var(--color-timeline-item-border);
+  border-radius: 999px;
+  color: var(--color-text-default);
+  text-decoration: none;
+  white-space: nowrap;
+  scroll-snap-align: start;
+}
+
+@media (hover: hover) {
+  .o-sectionTabs__item:hover:not(.-active) {
+    background: var(--color-button-bg-hover);
+  }
+}
+
+.o-sectionTabs__item.-active {
+  background: var(--color-button-bg);
+  border-color: var(--color-link);
+  color: var(--color-link);
+  font-weight: 600;
+}
+
+.o-sectionTabs__item:focus-visible {
+  outline: 2px solid var(--color-link);
+  outline-offset: 2px;
 }
 
 .o-mainBarTimeline__headerTabs {
