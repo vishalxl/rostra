@@ -425,7 +425,9 @@ img.u-userImage {
     flex-direction: row;
   }
 
-  .o-pageLayout:has(> .o-navBar #new-post-form):has(> .o-mainBar) {
+  .o-pageLayout:has(> .o-navBar #new-post-form):has(> .o-mainBar),
+  .o-pageLayout:has(> .o-navBar .o-settingsNav):has(> .o-mainBar),
+  .o-pageLayout:has(> .m-directMessages__sidebar):has(> .o-mainBar) {
     max-width: calc(var(--nav-rail-width) + 50rem);
     margin-inline: auto;
   }
@@ -440,10 +442,11 @@ img.u-userImage {
     padding-right: 5pt;
   }
 
-  /* Keep the destination rail compact instead of letting it grow with the
-     viewport. Scoped to the timeline-style navbars so Settings and the
-     message workspace keep their own widths. */
-  .o-pageLayout > .o-navBar:has(.o-appNavGroup) {
+  /* Keep every desktop app rail at the shared width so the menu and main
+     column do not move between pages. */
+  .o-pageLayout > .o-navBar:has(.o-appNavGroup),
+  .o-pageLayout > .o-navBar:has(.o-settingsNav),
+  .o-pageLayout > .m-directMessages__sidebar {
     flex: 0 0 var(--nav-rail-width);
     min-width: var(--nav-rail-width);
     max-width: var(--nav-rail-width);
