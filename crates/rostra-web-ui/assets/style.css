@@ -2353,7 +2353,7 @@ emoji-picker {
   justify-content: center;
   width: 100%;
   max-width: 16rem;
-  aspect-ratio: 3 / 1;
+  aspect-ratio: 5 / 1;
   margin-inline: auto;
   padding: 0.25rem;
   list-style: none;
@@ -2361,7 +2361,7 @@ emoji-picker {
   color: white;
   background: var(--color-plus-accent);
   border: 1px solid var(--color-plus-accent);
-  border-radius: 0.75rem;
+  border-radius: 1rem;
   font-size: 1rem;
   font-weight: 600;
 }

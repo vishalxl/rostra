@@ -94,7 +94,7 @@ nested sub-links under My Timeline and Following (`/following/mutual`,
 `/following/power-2`); they are filtered views, not top-level destinations.
 They are ordinary navigation links, not a client-only tab widget. The composer
 sits directly under the destination list as a compact rounded "Post" button
-(about three times wider than tall); opening it reveals the form and a
+(about five times wider than tall); opening it reveals the form and a
 "Posting as" identity line, so the signed-in user is not duplicated in the rail.
 On narrow screens the composer becomes a floating circular plus button above the
 bottom tab bar. The destination list itself is replaced by a fixed, icon-only

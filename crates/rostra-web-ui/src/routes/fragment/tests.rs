@@ -230,7 +230,7 @@ fn expandable_groups_open_when_a_child_view_is_active() {
 }
 
 #[test]
-fn composer_toggle_uses_the_blue_accent_and_three_to_one_shape() {
+fn composer_toggle_uses_the_blue_accent_and_five_to_one_shape() {
     let stylesheet = include_str!("../../../assets/style.css");
 
     assert!(stylesheet.contains("--color-plus-accent:"));
@@ -246,8 +246,8 @@ fn composer_toggle_uses_the_blue_accent_and_three_to_one_shape() {
     assert!(toggle_rule.contains("var(--color-plus-accent)"));
     assert!(toggle_rule.contains("color: white;"));
     assert!(
-        toggle_rule.contains("aspect-ratio: 3 / 1"),
-        "the toggle should be three times wider than tall"
+        toggle_rule.contains("aspect-ratio: 5 / 1"),
+        "the toggle should be five times wider than tall"
     );
     assert!(
         toggle_rule.contains("max-width: 16rem"),
