@@ -128,6 +128,20 @@ async fn profile_summary_actions_are_only_rendered_on_profile_pages() {
         let response = driver.get(&format!("/profile/{}", id.to_short())).await;
         assert_eq!(response.status(), 200);
         let document = Html::parse_document(&response.text().await.unwrap());
+        assert_eq!(
+            document
+                .select(&Selector::parse("#profile-summary").unwrap())
+                .count(),
+            1,
+            "profile pages must render the author summary exactly once"
+        );
+        assert!(
+            document
+                .select(&Selector::parse(".o-navBar__userAccount").unwrap())
+                .next()
+                .is_none(),
+            "profile pages must not duplicate the author summary in the sidebar"
+        );
         let copy = document
             .select(
                 &Selector::parse(
@@ -862,10 +876,16 @@ async fn my_timeline_views_redirect_to_profile_tabs_with_active_navigation() {
     );
     assert!(
         document
-            .select(&Selector::parse(".o-sectionTabs").unwrap())
+            .select(
+                &Selector::parse(&format!(
+                    ".o-sectionTabs__item.-active[href='/profile/{}/posts'][aria-current='page']",
+                    other.to_short()
+                ))
+                .unwrap()
+            )
             .next()
-            .is_none(),
-        "the profile section slider is scoped to the viewer's own profile"
+            .is_some(),
+        "another identity's posts should mark its profile section slider active"
     );
 
     server.shutdown().await;

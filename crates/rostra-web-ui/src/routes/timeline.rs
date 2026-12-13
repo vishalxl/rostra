@@ -828,6 +828,7 @@ impl UiState {
                 self.render_navbar(
                     profile_id,
                     session,
+                    false,
                     mode.active(client_ref.rostra_id()),
                     pending_counts,
                     true,
@@ -1218,7 +1219,6 @@ impl UiState {
         let debug_info = debug_info.unwrap_or_default();
         let client = self.client(session.id()).await?;
         let client_ref = client.client_ref()?;
-        let self_id = client_ref.rostra_id();
 
         let show_about = view_tab == TimelineViewTab::About;
         let about_data = self
@@ -1310,7 +1310,7 @@ impl UiState {
                 @if let Some(section_tabs) = follow_section_tabs(mode) {
                     (section_tabs)
                 }
-                @if let Some(section_tabs) = self_profile_section_tabs(mode, self_id) {
+                @if let Some(section_tabs) = profile_section_tabs(mode) {
                     (section_tabs)
                 }
                 // DEBUG: notification counting info (enable with ROSTRA_DEBUG_NOTIFICATIONS=1)
@@ -1539,16 +1539,12 @@ fn follow_section_tabs(mode: TimelineMode) -> Option<Markup> {
     ))
 }
 
-/// Sibling-view slider for the viewer's own profile.
-fn self_profile_section_tabs(mode: TimelineMode, self_id: RostraId) -> Option<Markup> {
+/// Sibling-view slider for any profile.
+fn profile_section_tabs(mode: TimelineMode) -> Option<Markup> {
     let profile_id = match mode {
         TimelineMode::Profile(id)
         | TimelineMode::ProfilePosts(id)
-        | TimelineMode::ProfileReplies(id)
-            if id == self_id =>
-        {
-            id
-        }
+        | TimelineMode::ProfileReplies(id) => id,
         _ => return None,
     };
     let timeline = profile_url(profile_id);

@@ -998,6 +998,16 @@ img.u-userImage {
   .o-appNav.-desktop {
     display: none;
   }
+
+  /* The floating composer button must not be contained by the rail. */
+  .o-navBar:has(.m-newPostFormDisclosure) {
+    container-type: normal;
+  }
+
+  /* Leave room for the floating action button above the tab bar. */
+  body:has(.o-mobileTabs):has(.m-newPostFormDisclosure) .o-pageLayout {
+    padding-bottom: calc(3.25rem + env(safe-area-inset-bottom) + 4.5rem);
+  }
 }
 
 
@@ -2335,13 +2345,14 @@ emoji-picker {
   width: 100%;
 }
 
-/* Composer toggle: three times wider than tall, capped to the nav rail. */
+/* Composer toggle: a compact rounded button on desktop; a floating action
+   button on narrow screens. */
 .m-newPostFormDisclosure__toggle {
   display: flex;
   align-items: center;
   justify-content: center;
   width: 100%;
-  max-width: var(--nav-rail-width);
+  max-width: 16rem;
   aspect-ratio: 3 / 1;
   margin-inline: auto;
   padding: 0.25rem;
@@ -2351,8 +2362,27 @@ emoji-picker {
   background: var(--color-plus-accent);
   border: 1px solid var(--color-plus-accent);
   border-radius: 0.75rem;
-  font-size: 1.1rem;
+  font-size: 1rem;
   font-weight: 600;
+}
+
+.m-newPostFormDisclosure__label {
+  line-height: 1;
+}
+
+/* The plus icon is only used by the mobile floating action button. */
+.m-newPostFormDisclosure__icon {
+  display: none;
+  width: 1.4rem;
+  height: 1.4rem;
+  background: url('/assets/icons/plus.svg') center/contain no-repeat;
+  filter: invert(1);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .m-newPostFormDisclosure__icon {
+    transition: transform 150ms ease;
+  }
 }
 
 .m-newPostFormDisclosure__toggle::-webkit-details-marker {
@@ -2405,6 +2435,36 @@ emoji-picker {
 .m-newPostIdentity .m-profileSummary__displayName {
   font-size: 0.95rem;
   overflow-wrap: anywhere;
+}
+
+/* Floating composer action button, clear of the mobile tab bar. */
+@media (max-width: 767px) {
+  .m-newPostFormDisclosure__toggle {
+    position: fixed;
+    inset-block-end: calc(3.25rem + env(safe-area-inset-bottom) + 1rem);
+    inset-inline-end: 1rem;
+    z-index: 118;
+    width: 3.5rem;
+    height: 3.5rem;
+    max-width: none;
+    aspect-ratio: auto;
+    margin: 0;
+    padding: 0;
+    border-radius: 999px;
+    box-shadow: 0 4px 14px var(--shadow-color-strong);
+  }
+
+  .m-newPostFormDisclosure__label {
+    display: none;
+  }
+
+  .m-newPostFormDisclosure__icon {
+    display: block;
+  }
+
+  .m-newPostFormDisclosure[open] .m-newPostFormDisclosure__icon {
+    transform: rotate(45deg);
+  }
 }
 
 .m-newsVote {

@@ -42,7 +42,16 @@ fn new_post_form_disclosure_is_collapsed_by_default() {
         .expect("disclosure toggle");
     assert_eq!(toggle.value().attr("aria-label"), Some("New post"));
     assert_eq!(toggle.value().attr("title"), Some("New post"));
-    assert_eq!(toggle.text().collect::<String>(), "Post");
+    let icon = toggle
+        .select(&Selector::parse(".m-newPostFormDisclosure__icon").unwrap())
+        .next()
+        .expect("plus icon");
+    assert_eq!(icon.value().attr("aria-hidden"), Some("true"));
+    let label = toggle
+        .select(&Selector::parse(".m-newPostFormDisclosure__label").unwrap())
+        .next()
+        .expect("post label");
+    assert_eq!(label.text().collect::<String>(), "Post");
 
     for selector in [
         "#new-post-form",
@@ -100,7 +109,16 @@ fn news_post_form_disclosure_is_collapsed_by_default() {
         .expect("disclosure toggle");
     assert_eq!(toggle.value().attr("aria-label"), Some("New news post"));
     assert_eq!(toggle.value().attr("title"), Some("New news post"));
-    assert_eq!(toggle.text().collect::<String>(), "Post");
+    let icon = toggle
+        .select(&Selector::parse(".m-newPostFormDisclosure__icon").unwrap())
+        .next()
+        .expect("plus icon");
+    assert_eq!(icon.value().attr("aria-hidden"), Some("true"));
+    let label = toggle
+        .select(&Selector::parse(".m-newPostFormDisclosure__label").unwrap())
+        .next()
+        .expect("post label");
+    assert_eq!(label.text().collect::<String>(), "Post");
 
     for selector in [
         "#news-post-form",

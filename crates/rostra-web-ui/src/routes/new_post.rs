@@ -1151,7 +1151,8 @@ impl UiState {
                     title="New post"
                     aria-label="New post"
                 {
-                    "Post"
+                    span ."m-newPostFormDisclosure__icon" aria-hidden="true" {}
+                    span ."m-newPostFormDisclosure__label" { "Post" }
                 }
                 (Self::new_post_posting_as(posting_as))
                 (Self::new_post_form_inner(ro, user_id, false))
@@ -1171,7 +1172,8 @@ impl UiState {
                     title="New news post"
                     aria-label="New news post"
                 {
-                    "Post"
+                    span ."m-newPostFormDisclosure__icon" aria-hidden="true" {}
+                    span ."m-newPostFormDisclosure__label" { "Post" }
                 }
                 (Self::new_post_posting_as(posting_as))
                 (Self::news_post_form_inner(ro, user_id, false))

@@ -568,26 +568,30 @@ fn follow_form_selector(follow_type: &str, personas: &[String]) -> PersonasTagsS
 impl UiState {
     /// Render the viewed user's navbar.
     ///
-    /// The signed-in user's own summary is deliberately omitted: the profile
-    /// page already prints it, and on narrow screens the two copies stack.
-    /// Pages that offer a composer show the identity next to it instead.
+    /// Profile pages already print the author summary at the top of the
+    /// reading column, so they pass `show_author_summary = false`; the sidebar
+    /// copy would otherwise duplicate it. Post pages pass `true` so the
+    /// author's summary remains available in the rail. The signed-in user's
+    /// own summary is always omitted from the rail.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) async fn render_navbar(
         &self,
         profile_id: RostraId,
         session: &UserSession,
+        show_author_summary: bool,
         active: Option<fragment::Destination>,
         counts: PendingCounts,
         live: bool,
         feed_url: Option<&str>,
     ) -> RequestResult<Markup> {
         let ro_mode = self.ro_mode(session);
-        let user_summary = if profile_id == session.id() {
-            None
-        } else {
+        let user_summary = if show_author_summary && profile_id != session.id() {
             Some(
                 self.render_profile_summary(profile_id, session, ro_mode, false)
                     .await?,
             )
+        } else {
+            None
         };
         Ok(crate::layout::render_app_navbar(
             None,

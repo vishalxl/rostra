@@ -93,21 +93,25 @@ unread counts. "My posts", "My replies", "Mutual follow", and "Follow²" render 
 nested sub-links under My Timeline and Following (`/following/mutual`,
 `/following/power-2`); they are filtered views, not top-level destinations.
 They are ordinary navigation links, not a client-only tab widget. The composer
-sits directly under the destination list as a wide, rounded "Post" button
-(three times wider than tall); opening it reveals the form and a "Posting as"
-identity line, so the signed-in user is not duplicated in the rail. On narrow
-screens the list is replaced by a fixed, icon-only bottom tab bar (Following,
-Network, Notifications, Messages) with right-aligned badges; the remaining
-destinations and the Home/Support/Settings controls live in a no-JavaScript
-slide-up "More" sheet.
+sits directly under the destination list as a compact rounded "Post" button
+(about three times wider than tall); opening it reveals the form and a
+"Posting as" identity line, so the signed-in user is not duplicated in the rail.
+On narrow screens the composer becomes a floating circular plus button above the
+bottom tab bar. The destination list itself is replaced by a fixed, icon-only
+bottom tab bar (Following, Network, Notifications, Messages) with right-aligned
+badges; the remaining destinations and the Home/Support/Settings controls live in
+a no-JavaScript slide-up "More" sheet.
 The bar is hidden on desktop, and `MOBILE_TABS_DOCK_AT_TOP` plus the `-top`
 modifier move it to the top edge when preferred. Sibling views (Following / Mutual
-/ Follow² and the self profile's Timeline / Posts / Replies) appear as a
+/ Follow² and every profile's Timeline / Posts / Replies) appear as a
 horizontally scrolling link strip at the top of the reading column. Nested
 sub-links are part of the same rendered list but are excluded from the numeric
 keyboard shortcuts (1–7 target the top-level destinations on desktop, 1–4 on the
 mobile bar). Profile pages add an Atom feed
-row. Settings pages keep only their own grouped settings navigation (with the Back
+row. The author summary (the "about box") appears once, at the top of the reading
+column, and profile pages deliberately omit a rail copy; post pages may keep the
+author summary in the rail because their reading column does not repeat it.
+Settings pages keep only their own grouped settings navigation (with the Back
 link) in the left column and omit the destination list. The reading surface uses a
 plain page heading rather than a sticky destination strip.
 

@@ -250,9 +250,33 @@ fn composer_toggle_uses_the_blue_accent_and_three_to_one_shape() {
         "the toggle should be three times wider than tall"
     );
     assert!(
-        toggle_rule.contains("max-width: var(--nav-rail-width)"),
-        "the toggle should match the compact navigation rail"
+        toggle_rule.contains("max-width: 16rem"),
+        "the desktop toggle should stay compact"
     );
+
+    let icon_rule = stylesheet
+        .split_once(".m-newPostFormDisclosure__icon {")
+        .expect("composer icon rule should exist")
+        .1
+        .split_once('}')
+        .expect("composer icon rule should be closed")
+        .0;
+    assert!(icon_rule.contains("display: none;"));
+    assert!(icon_rule.contains("url('/assets/icons/plus.svg')"));
+
+    let mobile_toggle_rule = stylesheet
+        .split_once("/* Floating composer action button, clear of the mobile tab bar. */")
+        .expect("mobile composer rule should exist")
+        .1
+        .split_once(".m-newPostFormDisclosure__toggle {")
+        .expect("mobile composer toggle rule should exist")
+        .1
+        .split_once('}')
+        .expect("mobile composer toggle rule should be closed")
+        .0;
+    assert!(mobile_toggle_rule.contains("position: fixed;"));
+    assert!(mobile_toggle_rule.contains("width: 3.5rem;"));
+    assert!(mobile_toggle_rule.contains("aspect-ratio: auto;"));
 
     for (key, icon) in [
         ("my-timeline", "circle-user"),
