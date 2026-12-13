@@ -350,21 +350,5 @@ where
     }
 }
 
-fn relative_asset_key(root_dir: &path::Path, file_path: &path::Path) -> Option<String> {
-    let rel_path = file_path.strip_prefix(root_dir).expect("Can't fail");
-    let mut key = String::new();
-    for component in rel_path.components() {
-        let path::Component::Normal(part) = component else {
-            return None;
-        };
-        let part = part.to_str()?;
-        if !key.is_empty() {
-            key.push('/');
-        }
-        key.push_str(part);
-    }
-    (!key.is_empty()).then_some(key)
-}
-
 #[cfg(test)]
 mod tests;
