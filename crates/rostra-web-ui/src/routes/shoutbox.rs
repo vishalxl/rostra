@@ -12,6 +12,7 @@ use tower_cookies::Cookies;
 use super::super::SharedState;
 use super::super::error::{ReadOnlyModeSnafu, RequestResult};
 use super::cookies::CookiesExt as _;
+use super::new_post::NavbarComposer;
 use super::timeline::PendingCounts;
 use super::unlock::session::UserSession;
 use super::{Maud, fragment};
@@ -279,7 +280,7 @@ pub async fn get_shoutbox(
             ..Default::default()
         })
         .live(true)
-        .hide_new_post_form(true)
+        .composer(NavbarComposer::Hidden)
         .call()
         .await?;
     let page_layout = state.render_page_layout(navbar, shoutbox_content);

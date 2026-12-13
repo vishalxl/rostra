@@ -93,11 +93,13 @@ unread counts. "My posts", "My replies", "Mutual follow", and "Follow²" render 
 nested sub-links under My Timeline and Following (`/following/mutual`,
 `/following/power-2`); they are filtered views, not top-level destinations.
 They are ordinary navigation links, not a client-only tab widget. The composer
-sits directly under the destination list as a compact rounded "Post" button
-(about five times wider than tall); opening it reveals the form and a
-"Posting as" identity line, so the signed-in user is not duplicated in the rail.
-On narrow screens the composer becomes a floating circular plus button above the
-bottom tab bar. The destination list itself is replaced by a fixed, icon-only
+sits directly under the destination list on feed, Notifications, and profile rails
+as a compact rounded "Post" button (about five times wider than tall); opening it
+reveals the form and a "Posting as" identity line, so the signed-in user is not
+duplicated in the rail. On another user's profile, opening the composer also
+pre-fills a mention of that user and shows a "Mentioning @Name" line. On narrow
+screens the composer becomes a floating circular plus button above the bottom tab
+bar; post pages and the Shoutbox keep their rail composer-free. The destination list itself is replaced by a fixed, icon-only
 bottom tab bar (Following, Network, Notifications, Messages) with right-aligned
 badges; the remaining destinations and the Home/Support/Settings controls live in
 a no-JavaScript slide-up "More" sheet.

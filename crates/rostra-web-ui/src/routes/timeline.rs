@@ -24,6 +24,8 @@ use super::super::error::{
     BadRequestSnafu, ReadOnlyModeSnafu, RequestError, RequestResult, UserRequestError,
 };
 use super::cookies::CookiesExt as _;
+use super::new_post::NavbarComposer;
+use super::profile::NavbarOptions;
 use super::unlock::session::{RoMode, UserSession};
 use super::{Maud, fragment};
 use crate::html_utils::re_typeset;
@@ -46,11 +48,21 @@ pub struct PendingCounts {
 
 /// Which left-navigation column a timeline page should render.
 pub(crate) enum TimelineNavbar {
-    SelfTimeline {
-        hide_new_post_form: bool,
-        show_news_post_form: bool,
-    },
+    SelfTimeline,
     Profile(RostraId),
+}
+
+/// How the self-timeline rail should present the new-post composer.
+fn navbar_composer_for(mode: TimelineMode) -> NavbarComposer {
+    match mode {
+        TimelineMode::Followees
+        | TimelineMode::Mutual
+        | TimelineMode::FollowPower2
+        | TimelineMode::Network
+        | TimelineMode::Notifications => NavbarComposer::Collapsed,
+        TimelineMode::News => NavbarComposer::CollapsedNews,
+        _ => NavbarComposer::Inline,
+    }
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -99,10 +111,7 @@ pub async fn get_followees(
     Ok(Maud(
         state
             .render_timeline_page_with_tab(
-                TimelineNavbar::SelfTimeline {
-                    hide_new_post_form: false,
-                    show_news_post_form: false,
-                },
+                TimelineNavbar::SelfTimeline,
                 pagination,
                 &session,
                 &mut cookies,
@@ -135,10 +144,7 @@ pub async fn get_mutual(
     Ok(Maud(
         state
             .render_timeline_page_with_tab(
-                TimelineNavbar::SelfTimeline {
-                    hide_new_post_form: false,
-                    show_news_post_form: false,
-                },
+                TimelineNavbar::SelfTimeline,
                 pagination,
                 &session,
                 &mut cookies,
@@ -171,10 +177,7 @@ pub async fn get_follow_power2(
     Ok(Maud(
         state
             .render_timeline_page_with_tab(
-                TimelineNavbar::SelfTimeline {
-                    hide_new_post_form: false,
-                    show_news_post_form: false,
-                },
+                TimelineNavbar::SelfTimeline,
                 pagination,
                 &session,
                 &mut cookies,
@@ -202,10 +205,7 @@ pub async fn get_network(
     Ok(Maud(
         state
             .render_timeline_page(
-                TimelineNavbar::SelfTimeline {
-                    hide_new_post_form: false,
-                    show_news_post_form: false,
-                },
+                TimelineNavbar::SelfTimeline,
                 pagination,
                 &session,
                 &mut cookies,
@@ -232,10 +232,7 @@ pub async fn get_news(
     Ok(Maud(
         state
             .render_timeline_page(
-                TimelineNavbar::SelfTimeline {
-                    hide_new_post_form: true,
-                    show_news_post_form: true,
-                },
+                TimelineNavbar::SelfTimeline,
                 pagination,
                 &session,
                 &mut cookies,
@@ -308,10 +305,7 @@ pub async fn get_notifications(
     Ok(Maud(
         state
             .render_timeline_page(
-                TimelineNavbar::SelfTimeline {
-                    hide_new_post_form: false,
-                    show_news_post_form: false,
-                },
+                TimelineNavbar::SelfTimeline,
                 pagination,
                 &session,
                 &mut cookies,
@@ -468,16 +462,9 @@ impl UiState {
         live: bool,
         /// Atom feed for the current profile, if any.
         feed_url: Option<&str>,
-        /// If true, the new post form is hidden (e.g., on shoutbox page which
-        /// has its own input)
+        /// How to present the new-post composer in the rail.
         #[builder(default)]
-        hide_new_post_form: bool,
-        /// If true, show the news post form in place of the regular post form.
-        #[builder(default)]
-        show_news_post_form: bool,
-        /// If true, render the regular post form inside a collapsed disclosure.
-        #[builder(default)]
-        collapse_new_post_form: bool,
+        composer: NavbarComposer,
     ) -> RequestResult<Markup> {
         let client = self.client(session.id()).await?;
         let client_ref = client.client_ref()?;
@@ -486,33 +473,22 @@ impl UiState {
         let ro_mode = self.ro_mode(session);
         // The signed-in identity is shown next to the composer instead of in
         // the navigation column, so it stays out of the way while browsing.
-        let posting_as = if show_news_post_form || !hide_new_post_form {
-            Some(self.render_self_profile_summary(session).await?)
-        } else {
+        let posting_as = if composer == NavbarComposer::Hidden {
             None
+        } else {
+            Some(self.render_self_profile_summary(session).await?)
         };
         Ok(crate::layout::render_app_navbar(
             None,
             html! {
                 (fragment::timeline_destination_group(active, counts, live, feed_url))
-
-                @if show_news_post_form {
-                    (Self::news_post_form_disclosure(
-                        ro_mode,
-                        Some(user_id),
-                        posting_as.clone(),
-                    ))
-                } @else if !hide_new_post_form {
-                    @if collapse_new_post_form {
-                        (Self::new_post_form_disclosure(
-                            ro_mode,
-                            Some(user_id),
-                            posting_as.clone(),
-                        ))
-                    } @else {
-                        (self.new_post_form(None, ro_mode, Some(user_id), posting_as.clone()))
-                    }
-                }
+                (self.render_navbar_composer(
+                    composer,
+                    ro_mode,
+                    Some(user_id),
+                    posting_as,
+                    None,
+                ))
             },
         ))
     }
@@ -799,24 +775,13 @@ impl UiState {
         }
 
         let navbar = match navbar {
-            TimelineNavbar::SelfTimeline {
-                hide_new_post_form,
-                show_news_post_form,
-            } => {
+            TimelineNavbar::SelfTimeline => {
                 self.timeline_common_navbar()
                     .session(session)
                     .maybe_active(mode.active(client_ref.rostra_id()))
                     .counts(pending_counts)
                     .live(true)
-                    .hide_new_post_form(hide_new_post_form)
-                    .show_news_post_form(show_news_post_form)
-                    .collapse_new_post_form(matches!(
-                        mode,
-                        TimelineMode::Followees
-                            | TimelineMode::Mutual
-                            | TimelineMode::FollowPower2
-                            | TimelineMode::Network
-                    ))
+                    .composer(navbar_composer_for(mode))
                     .call()
                     .await?
             }
@@ -828,11 +793,14 @@ impl UiState {
                 self.render_navbar(
                     profile_id,
                     session,
-                    false,
-                    mode.active(client_ref.rostra_id()),
-                    pending_counts,
-                    true,
-                    feed_url.as_deref(),
+                    NavbarOptions {
+                        show_author_summary: false,
+                        active: mode.active(client_ref.rostra_id()),
+                        counts: pending_counts,
+                        live: true,
+                        feed_url: feed_url.as_deref(),
+                        composer: NavbarComposer::Collapsed,
+                    },
                 )
                 .await?
             }

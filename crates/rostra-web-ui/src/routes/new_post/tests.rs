@@ -13,7 +13,7 @@ use scraper::{Html, Selector};
 use tower::ServiceExt as _;
 use tower_cookies::{CookieManagerLayer, Cookies};
 
-use super::{RoMode, UiState, selected_persona_tags};
+use super::{ComposerMention, RoMode, UiState, selected_persona_tags};
 use crate::routes::cookies::CookiesExt as _;
 use crate::routes::fragment;
 
@@ -24,7 +24,8 @@ fn cookie_test_id() -> RostraId {
 #[test]
 fn new_post_form_disclosure_is_collapsed_by_default() {
     let document = Html::parse_fragment(
-        &UiState::new_post_form_disclosure(RoMode::Rw, Some(cookie_test_id()), None).into_string(),
+        &UiState::new_post_form_disclosure(RoMode::Rw, Some(cookie_test_id()), None, None)
+            .into_string(),
     );
 
     let disclosure = document
@@ -74,8 +75,13 @@ fn composer_disclosure_shows_posting_identity() {
         div id="self-profile-summary" { "Posting owner" }
     };
     let document = Html::parse_fragment(
-        &UiState::new_post_form_disclosure(RoMode::Rw, Some(cookie_test_id()), Some(identity))
-            .into_string(),
+        &UiState::new_post_form_disclosure(
+            RoMode::Rw,
+            Some(cookie_test_id()),
+            Some(identity),
+            None,
+        )
+        .into_string(),
     );
     let disclosure = document
         .select(&Selector::parse("details.m-newPostFormDisclosure").unwrap())
@@ -86,6 +92,50 @@ fn composer_disclosure_shows_posting_identity() {
         .next()
         .expect("posting identity inside the composer");
     assert_eq!(identity.text().collect::<String>(), "Posting owner");
+}
+
+#[test]
+fn composer_disclosure_seeds_profile_mention() {
+    let profile_id = RostraId::from_bytes([7; 32]);
+    let mention = ComposerMention::new(profile_id, "Alice".to_owned());
+    let document = Html::parse_fragment(
+        &UiState::new_post_form_disclosure(
+            RoMode::Rw,
+            Some(cookie_test_id()),
+            None,
+            Some(&mention),
+        )
+        .into_string(),
+    );
+
+    let hint = document
+        .select(&Selector::parse(".m-newPostFormDisclosure__mention").unwrap())
+        .next()
+        .expect("mention hint");
+    assert_eq!(
+        hint.text()
+            .collect::<String>()
+            .split_whitespace()
+            .collect::<Vec<_>>(),
+        ["Mentioning", "@Alice"]
+    );
+    let profile_href = format!("/profile/{}", profile_id.to_short());
+    let link = hint
+        .select(&Selector::parse("a").unwrap())
+        .next()
+        .expect("mention profile link");
+    assert_eq!(link.value().attr("href"), Some(profile_href.as_str()));
+
+    let expected_token = format!("<rostra:{}> ", profile_id.to_short());
+    let textarea = document
+        .select(&Selector::parse("#new-post-content").unwrap())
+        .next()
+        .expect("composer textarea");
+    assert_eq!(
+        textarea.value().attr("data-prefill"),
+        Some(expected_token.as_str())
+    );
+    assert_eq!(textarea.text().collect::<String>(), expected_token);
 }
 
 #[test]
@@ -143,8 +193,9 @@ fn new_post_tools_follow_posting_mode() {
         (RoMode::Ro, Some(cookie_test_id())),
         (RoMode::Rw, Some(cookie_test_id())),
     ] {
-        let document =
-            Html::parse_fragment(&UiState::new_post_form_inner(mode, user_id, false).into_string());
+        let document = Html::parse_fragment(
+            &UiState::new_post_form_inner(mode, user_id, false, None).into_string(),
+        );
         for label in ["Insert emoji", "Attach media", "Add link"] {
             let selector = Selector::parse(&format!("[aria-label='{label}']")).unwrap();
             let control = document.select(&selector).next().unwrap();
@@ -425,7 +476,7 @@ fn post_composer_icon_controls_have_tooltips_and_accessible_names() {
     );
 
     let new_post = Html::parse_fragment(
-        &UiState::new_post_form_inner(RoMode::Rw, Some(self_id), false).into_string(),
+        &UiState::new_post_form_inner(RoMode::Rw, Some(self_id), false, None).into_string(),
     );
     for (selector, label) in [
         (".m-newPostForm__helpButton", "Formatting help"),

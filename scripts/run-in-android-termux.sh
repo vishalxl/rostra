@@ -54,6 +54,7 @@ ${BOLD}${CYAN}Notes:${RESET}
     run '${CYAN}termux-setup-storage${RESET}' once.
   - ${YELLOW}Re-running overwrites${RESET} an old extracted
     copy with the newest build.
+  - Invokes with lower log levels than normal
 EOF
 }
 case "${1:-}" in
@@ -88,4 +89,6 @@ tar xvf "${FILE%.gz}"
 
 # Run the web UI
 cd rostra-android-arm64-v8a
-ROSTRA_ASSETS_DIR=./assets ./rostra web-ui
+echo "Running with lower log level:  mainline at error and dht logs are off" 
+RUST_LOG="info,mainline=error,pkarr::client::backend::dht=off" ROSTRA_ASSETS_DIR=./assets ./rostra web-ui
+

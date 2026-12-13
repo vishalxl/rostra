@@ -23,8 +23,39 @@ use super::unlock::session::{RoMode, UserSession};
 use super::{Maud, fragment};
 use crate::UiState;
 use crate::html_utils::re_typeset;
-use crate::routes::url::media_list_url;
+use crate::routes::url::{media_list_url, profile_url};
 use crate::util::extractors::ajax_request::AjaxRequest;
+
+/// How the left navigation rail should present the new-post composer.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum NavbarComposer {
+    /// No composer on this page.
+    Hidden,
+    /// Always-expanded standard composer (legacy/no-JS fallback).
+    #[default]
+    Inline,
+    /// Standard composer behind the shared Post disclosure.
+    Collapsed,
+    /// News composer behind the shared Post disclosure.
+    CollapsedNews,
+}
+
+/// A profile mention seeded into a composer opened from a user's profile.
+pub(crate) struct ComposerMention {
+    pub id: RostraId,
+    pub display_name: String,
+}
+
+impl ComposerMention {
+    pub(crate) fn new(id: RostraId, display_name: String) -> Self {
+        Self { id, display_name }
+    }
+
+    /// The exact token the existing mention autocomplete inserts.
+    pub(crate) fn token(&self) -> String {
+        format!("<rostra:{}> ", self.id.to_short())
+    }
+}
 
 #[derive(Deserialize)]
 pub struct PostInput {
@@ -242,7 +273,12 @@ pub async fn post_new_post(
     let clean_form = if form.news {
         UiState::news_post_form_inner(state.ro_mode(&session), Some(client_ref.rostra_id()), true)
     } else {
-        UiState::new_post_form_inner(state.ro_mode(&session), Some(client_ref.rostra_id()), true)
+        UiState::new_post_form_inner(
+            state.ro_mode(&session),
+            Some(client_ref.rostra_id()),
+            true,
+            None,
+        )
     };
 
     let self_id = client_ref.rostra_id();
@@ -1114,16 +1150,37 @@ impl UiState {
         }
     }
 
-    pub fn new_post_form(
+    /// Render whichever composer presentation the current rail asks for.
+    pub(crate) fn render_navbar_composer(
         &self,
-        _notification: impl Into<Option<Markup>>,
+        composer: NavbarComposer,
         ro: RoMode,
         user_id: Option<RostraId>,
         posting_as: Option<Markup>,
+        mention: Option<&ComposerMention>,
+    ) -> Markup {
+        match composer {
+            NavbarComposer::Hidden => Markup::default(),
+            NavbarComposer::Inline => self.new_post_form(ro, user_id, posting_as, mention),
+            NavbarComposer::Collapsed => {
+                Self::new_post_form_disclosure(ro, user_id, posting_as, mention)
+            }
+            NavbarComposer::CollapsedNews => {
+                Self::news_post_form_disclosure(ro, user_id, posting_as)
+            }
+        }
+    }
+
+    pub(crate) fn new_post_form(
+        &self,
+        ro: RoMode,
+        user_id: Option<RostraId>,
+        posting_as: Option<Markup>,
+        mention: Option<&ComposerMention>,
     ) -> Markup {
         html! {
             (Self::new_post_posting_as(posting_as))
-            (Self::new_post_form_inner(ro, user_id, false))
+            (Self::new_post_form_inner(ro, user_id, false, mention))
         }
     }
 
@@ -1144,6 +1201,7 @@ impl UiState {
         ro: RoMode,
         user_id: Option<RostraId>,
         posting_as: Option<Markup>,
+        mention: Option<&ComposerMention>,
     ) -> Markup {
         html! {
             details ."m-newPostFormDisclosure" {
@@ -1155,7 +1213,7 @@ impl UiState {
                     span ."m-newPostFormDisclosure__label" { "Post" }
                 }
                 (Self::new_post_posting_as(posting_as))
-                (Self::new_post_form_inner(ro, user_id, false))
+                (Self::new_post_form_inner(ro, user_id, false, mention))
             }
         }
     }
@@ -1181,7 +1239,12 @@ impl UiState {
         }
     }
 
-    fn new_post_form_inner(ro: RoMode, user_id: Option<RostraId>, clear_content: bool) -> Markup {
+    fn new_post_form_inner(
+        ro: RoMode,
+        user_id: Option<RostraId>,
+        clear_content: bool,
+        mention: Option<&ComposerMention>,
+    ) -> Markup {
         html! {
             // Hidden form for new post preview updates (must be outside main form)
             form id="new-post-preview-form"
@@ -1195,6 +1258,7 @@ impl UiState {
             }
 
             @let form_ajax = fragment::AjaxLoadingAttrs::for_class("m-newPostForm__previewButton");
+            @let prefill = mention.map(ComposerMention::token);
             form id="new-post-form" ."m-newPostForm"
                 action="/post/preview_dialog"
                 method="post"
@@ -1208,6 +1272,13 @@ impl UiState {
                 "@ajax:before"=(form_ajax.before)
                 "@ajax:after"=(form_ajax.after)
             {
+                @if let Some(mention) = mention {
+                    p ."m-newPostFormDisclosure__mention" {
+                        "Mentioning "
+                        a href=(profile_url(mention.id)) { "@" (mention.display_name) }
+                    }
+                }
+
                 div ."m-newPostForm__textareaWrapper"
                     x-data="textAutocomplete"
                     style="position: relative;"
@@ -1224,6 +1295,7 @@ impl UiState {
                         dir="auto"
                         name="content"
                         x-model="content"
+                        data-prefill=[prefill.as_deref()]
                         "@input"=r#"
                             handleInput($event);
                             // Also handle new post preview update
@@ -1237,7 +1309,11 @@ impl UiState {
                         disabled[ro.to_disabled()]
                         "x-on:keyup.enter.ctrl"="$el.form.requestSubmit()"
                         "@paste"=[user_id.is_some().then_some("handleMediaPaste($event, 'media-attach-form')")]
-                        {}
+                        {
+                            @if let Some(prefill) = prefill.as_deref() {
+                                (prefill)
+                            }
+                        }
 
                     a ."m-newPostForm__helpButton m-newPostForm__helpButton--inset"
                         href="https://htmlpreview.github.io/?https://github.com/jgm/djot/blob/master/doc/syntax.html"

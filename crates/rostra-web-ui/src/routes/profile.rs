@@ -15,6 +15,7 @@ use rostra_core::id::{RostraId, ToShort};
 use serde::Deserialize;
 use tower_cookies::Cookies;
 
+use super::new_post::{ComposerMention, NavbarComposer};
 use super::timeline::{
     PendingCounts, TimelineCursor, TimelineMode, TimelineNavbar, TimelinePaginationInput,
     TimelineViewTab,
@@ -565,6 +566,18 @@ fn follow_form_selector(follow_type: &str, personas: &[String]) -> PersonasTagsS
     }
 }
 
+/// Content options for the shared left navigation rail.
+#[derive(Default)]
+pub(crate) struct NavbarOptions<'a> {
+    pub show_author_summary: bool,
+    pub active: Option<fragment::Destination>,
+    pub counts: PendingCounts,
+    pub live: bool,
+    pub feed_url: Option<&'a str>,
+    /// `Hidden` on post pages; `Collapsed` on profile pages.
+    pub composer: NavbarComposer,
+}
+
 impl UiState {
     /// Render the viewed user's navbar.
     ///
@@ -573,19 +586,25 @@ impl UiState {
     /// copy would otherwise duplicate it. Post pages pass `true` so the
     /// author's summary remains available in the rail. The signed-in user's
     /// own summary is always omitted from the rail.
-    #[allow(clippy::too_many_arguments)]
     pub(crate) async fn render_navbar(
         &self,
         profile_id: RostraId,
         session: &UserSession,
-        show_author_summary: bool,
-        active: Option<fragment::Destination>,
-        counts: PendingCounts,
-        live: bool,
-        feed_url: Option<&str>,
+        options: NavbarOptions<'_>,
     ) -> RequestResult<Markup> {
+        let NavbarOptions {
+            show_author_summary,
+            active,
+            counts,
+            live,
+            feed_url,
+            composer,
+        } = options;
+        let client = self.client(session.id()).await?;
+        let client_ref = client.client_ref()?;
+        let self_id = client_ref.rostra_id();
         let ro_mode = self.ro_mode(session);
-        let user_summary = if show_author_summary && profile_id != session.id() {
+        let user_summary = if show_author_summary && profile_id != self_id {
             Some(
                 self.render_profile_summary(profile_id, session, ro_mode, false)
                     .await?,
@@ -593,11 +612,28 @@ impl UiState {
         } else {
             None
         };
+        let posting_as = if composer == NavbarComposer::Hidden {
+            None
+        } else {
+            Some(self.render_self_profile_summary(session).await?)
+        };
+        let mention = if composer != NavbarComposer::Hidden && profile_id != self_id {
+            let profile = self.get_social_profile(profile_id, &client_ref).await;
+            Some(ComposerMention::new(profile_id, profile.display_name))
+        } else {
+            None
+        };
         Ok(crate::layout::render_app_navbar(
             None,
             html! {
                 (fragment::timeline_destination_group(active, counts, live, feed_url))
-
+                (self.render_navbar_composer(
+                    composer,
+                    ro_mode,
+                    Some(self_id),
+                    posting_as,
+                    mention.as_ref(),
+                ))
                 @if let Some(user_summary) = user_summary {
                     div ."o-navBar__userAccount" {
                         (user_summary)

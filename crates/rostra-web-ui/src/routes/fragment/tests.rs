@@ -254,6 +254,16 @@ fn composer_toggle_uses_the_blue_accent_and_five_to_one_shape() {
         "the desktop toggle should stay compact"
     );
 
+    let mention_rule = stylesheet
+        .split_once(".m-newPostFormDisclosure__mention {")
+        .expect("profile mention hint rule should exist")
+        .1
+        .split_once('}')
+        .expect("profile mention hint rule should be closed")
+        .0;
+    assert!(mention_rule.contains("font-size: 0.9rem;"));
+    assert!(mention_rule.contains("overflow-wrap: anywhere;"));
+
     let icon_rule = stylesheet
         .split_once(".m-newPostFormDisclosure__icon {")
         .expect("composer icon rule should exist")

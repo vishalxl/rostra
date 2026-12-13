@@ -335,12 +335,18 @@ async fn profile_follow_counts_link_to_dedicated_list_pages() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn follow_timelines_collapse_new_post_composer_behind_toggle() {
+async fn composer_is_collapsed_on_feed_notification_and_profile_pages() {
     let server = TestServer::start().await;
     let driver = server.driver();
-    let (_id, _) = driver.login_new_identity().await;
+    let (self_id, _) = driver.login_new_identity().await;
+    let target = retain_test_identity(&server, self_id).await;
 
-    for path in ["/following", "/following/mutual", "/following/power-2", "/network"] {
+    for path in [
+        "/following",
+        "/following/mutual",
+        "/following/power-2",
+        "/network",
+    ] {
         let response = driver.get(path).await;
         assert_eq!(response.status(), 200, "{path}");
         let document = Html::parse_document(&response.text().await.unwrap());
@@ -369,19 +375,104 @@ async fn follow_timelines_collapse_new_post_composer_behind_toggle() {
     let response = driver.get("/notifications").await;
     assert_eq!(response.status(), 200);
     let document = Html::parse_document(&response.text().await.unwrap());
+    let disclosure = document
+        .select(&Selector::parse(".o-navBar details.m-newPostFormDisclosure").unwrap())
+        .next()
+        .expect("notifications should collapse its composer");
     assert!(
-        document
+        disclosure.value().attr("open").is_none(),
+        "notifications should render the composer collapsed"
+    );
+    assert!(
+        disclosure
             .select(&Selector::parse("#new-post-form").unwrap())
             .next()
             .is_some(),
-        "notifications should keep its composer"
+        "notifications should keep the composer inside the disclosure"
     );
+
+    for (profile_id, should_mention) in [(self_id, false), (target, true)] {
+        let short_id = profile_id.to_short();
+        for suffix in ["", "/posts", "/replies", "/followers", "/following"] {
+            let path = format!("/profile/{short_id}{suffix}");
+            let response = driver.get(&path).await;
+            assert_eq!(response.status(), 200, "{path}");
+            let document = Html::parse_document(&response.text().await.unwrap());
+            let disclosure = document
+                .select(&Selector::parse(".o-navBar details.m-newPostFormDisclosure").unwrap())
+                .next()
+                .unwrap_or_else(|| panic!("{path} should render a composer disclosure"));
+            assert!(
+                disclosure.value().attr("open").is_none(),
+                "{path} should render the composer collapsed"
+            );
+            assert!(
+                disclosure
+                    .select(&Selector::parse("#new-post-form").unwrap())
+                    .next()
+                    .is_some(),
+                "{path} should keep the composer inside the disclosure"
+            );
+
+            let textarea = disclosure
+                .select(&Selector::parse("#new-post-content").unwrap())
+                .next()
+                .unwrap_or_else(|| panic!("{path} should render the composer textarea"));
+            let hint = disclosure
+                .select(&Selector::parse(".m-newPostFormDisclosure__mention").unwrap())
+                .next();
+            if should_mention {
+                let hint =
+                    hint.unwrap_or_else(|| panic!("{path} should mention the profile owner"));
+                let profile_href = format!("/profile/{short_id}");
+                let link = hint
+                    .select(&Selector::parse("a[href]").unwrap())
+                    .next()
+                    .unwrap_or_else(|| panic!("{path} should link the mentioned profile"));
+                assert_eq!(link.value().attr("href"), Some(profile_href.as_str()));
+                assert!(
+                    hint.text().collect::<String>().contains('@'),
+                    "{path} should name the mentioned profile"
+                );
+                let token = format!("<rostra:{short_id}> ");
+                assert_eq!(
+                    textarea.value().attr("data-prefill"),
+                    Some(token.as_str()),
+                    "{path} should seed the mention token"
+                );
+                assert_eq!(textarea.text().collect::<String>(), token);
+            } else {
+                assert!(
+                    hint.is_none(),
+                    "{path} should not mention the signed-in user"
+                );
+                assert!(
+                    textarea.value().attr("data-prefill").is_none(),
+                    "{path} should not seed a self mention"
+                );
+                assert_eq!(textarea.text().collect::<String>(), "");
+            }
+        }
+    }
+
+    let response = driver.get(&format!("/profile/{}", target.to_short())).await;
+    assert_eq!(response.status(), 200);
+    let document = Html::parse_document(&response.text().await.unwrap());
+    let post_href = document
+        .select(&Selector::parse("a[href^='/post/']").unwrap())
+        .next()
+        .and_then(|link| link.value().attr("href"))
+        .expect("the retained identity should have a post link")
+        .to_owned();
+    let response = driver.get(&post_href).await;
+    assert_eq!(response.status(), 200, "{post_href}");
+    let document = Html::parse_document(&response.text().await.unwrap());
     assert!(
         document
-            .select(&Selector::parse("details.m-newPostFormDisclosure").unwrap())
+            .select(&Selector::parse(".o-navBar details.m-newPostFormDisclosure").unwrap())
             .next()
             .is_none(),
-        "notifications must keep the always-visible composer"
+        "post pages should not gain a rail composer"
     );
 
     let response = driver.get("/news").await;

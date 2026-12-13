@@ -823,6 +823,16 @@ document.addEventListener("keydown", (e) => {
 // New post disclosure: focus the composer when it opens
 // =============================================================================
 
+// Seed a profile mention only when the composer is opened and the draft is
+// empty, so merely visiting a profile does not overwrite a saved draft.
+function seedComposerPrefill(disclosure) {
+  const field = disclosure?.querySelector("#new-post-content[data-prefill]");
+  if (!field || field.value !== "") return;
+  field.value = field.dataset.prefill;
+  delete field.dataset.prefill;
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
 // The `toggle` event does not bubble, so listen in the capture phase.
 document.addEventListener(
   "toggle",
@@ -833,6 +843,7 @@ document.addEventListener(
       disclosure.classList.contains("m-newPostFormDisclosure") &&
       disclosure.open
     ) {
+      seedComposerPrefill(disclosure);
       disclosure.querySelector("#news-post-title, #new-post-content")?.focus();
     }
   },
@@ -996,6 +1007,7 @@ document.addEventListener(
         e.preventDefault();
         const disclosure = form.closest("details.m-newPostFormDisclosure");
         if (disclosure) disclosure.open = true;
+        seedComposerPrefill(disclosure);
         const field =
           form.id === "news-post-form"
             ? document.getElementById("news-post-title")

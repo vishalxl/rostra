@@ -16,6 +16,8 @@ use tower_cookies::Cookies;
 use tracing::debug;
 use url::Url;
 
+use super::new_post::NavbarComposer;
+use super::profile::NavbarOptions;
 use super::timeline::PendingCounts;
 use super::unlock::session::{RoMode, UserSession};
 use super::{Maud, fragment};
@@ -504,11 +506,14 @@ pub async fn get_single_post(
             .render_navbar(
                 author,
                 &session,
-                true,
-                None,
-                PendingCounts::default(),
-                false,
-                None,
+                NavbarOptions {
+                    show_author_summary: true,
+                    active: None,
+                    counts: PendingCounts::default(),
+                    live: false,
+                    feed_url: None,
+                    composer: NavbarComposer::Hidden,
+                },
             )
             .await?;
         let main_content = html! {
