@@ -6,9 +6,9 @@ on:
     tags:
       - 'v*'
   pull_request:
-    branches: [ "main", "master", "devel", "releases/v*", "vx_master ]
+    branches: [ "main", "master", "devel", "releases/v*", "vx_master" ]
   merge_group:
-    branches: [ "main", "master", "devel", "releases/v*", "vx_master ]
+    branches: [ "main", "master", "devel", "releases/v*", "vx_master" ]
 
   workflow_dispatch:
 
