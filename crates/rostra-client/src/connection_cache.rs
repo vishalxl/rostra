@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use futures::stream::{self, StreamExt as _};
 use rostra_core::ShortEventId;
-use rostra_core::event::{EventExt as _, VerifiedEvent};
+use rostra_core::event::{AccessClass, EventExt as _, VerifiedEvent};
 use rostra_core::id::{RostraId, ToShort as _};
 use rostra_p2p::Connection;
 use tokio::sync::{Mutex, OnceCell};
@@ -403,23 +403,40 @@ impl ConnectionCache {
                 return Err(DbError::PayloadAdmissionPaused { reason });
             }
         };
-        let preferred = self
-            .is_connected(event.author())
-            .await
-            .then_some(event.author());
-        let peers = crate::payload_holder_order::rank_payload_holders(
-            event.event_id,
-            peers.iter().copied(),
-            preferred,
-        );
-        // When only one read fits, every ordinary candidate gets its chance
-        // before a hinted peer can retain those buffers. With spare capacity,
-        // the hint still races within the same four slots.
-        let peers: Vec<_> = peers
-            .into_iter()
-            .map(FetchPeer::Account)
-            .chain([FetchPeer::Holder])
-            .collect();
+        let private = event.access_class() != AccessClass::Public;
+        let signer = networking.own_identity_signer().cloned();
+        if private && signer.is_none() {
+            debug!(
+                target: LOG_TARGET,
+                event_id = %event.event_id.to_short(),
+                "Own-identity signer unavailable for private event content"
+            );
+            return Ok(ContentFetchOutcome {
+                acquisition_satisfied: false,
+                materialized: false,
+            });
+        }
+        let peers: Vec<_> = if private {
+            vec![FetchPeer::Account(event.author())]
+        } else {
+            let preferred = self
+                .is_connected(event.author())
+                .await
+                .then_some(event.author());
+            let peers = crate::payload_holder_order::rank_payload_holders(
+                event.event_id,
+                peers.iter().copied(),
+                preferred,
+            );
+            // When only one read fits, every ordinary candidate gets its chance
+            // before a hinted peer can retain those buffers. With spare capacity,
+            // the hint still races within the same four slots.
+            peers
+                .into_iter()
+                .map(FetchPeer::Account)
+                .chain([FetchPeer::Holder])
+                .collect()
+        };
         let result = crate::payload_read_race::race_payload_reads(
             &peers,
             || {
@@ -430,6 +447,7 @@ impl ConnectionCache {
             },
             |peer, (buffer, conversion)| {
                 let cache = self.clone();
+                let signer = signer.clone();
                 async move {
                     if matches!(peer, FetchPeer::Holder) {
                         let _permit = cache.holders.operations.try_acquire().ok()?;
@@ -463,10 +481,16 @@ impl ConnectionCache {
                         crate::task::outbound_deadline::PEER_OPERATION_DEADLINE,
                         async move {
                             let conn = cache.get_or_connect(networking, peer_id).await.ok()?;
-                            match conn
-                                .get_event_content_with_guard(event, (buffer, conversion))
-                                .await
-                            {
+                            let content = if private {
+                                let signer = signer.as_ref()?;
+                                conn.ensure_own_identity_auth(signer.as_ref()).await.ok()?;
+                                conn.get_private_content_with_guard(event, (buffer, conversion))
+                                    .await
+                            } else {
+                                conn.get_event_content_with_guard(event, (buffer, conversion))
+                                    .await
+                            };
+                            match content {
                                 Ok(Some((content, (buffer, conversion)))) => {
                                     drop(conversion);
                                     Some(crate::acquired_payload::AcquiredPayload {

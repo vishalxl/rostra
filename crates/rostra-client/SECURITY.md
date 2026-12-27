@@ -99,6 +99,21 @@ of Trust. Event signatures authenticate Rostra authors. Unsigned routing fields,
 claimed identities, event IDs, and other response metadata remain
 peer-controlled until explicitly bound to verified signed data.
 
+Private events (`Event::flags` bits 2..3 = `0b01`) propagate their signed headers
+normally so the DAG remains complete, while their bodies are served only to
+authenticated own endpoints. Own-identity authentication requires a fresh
+single-use challenge bound to the connection's iroh endpoint and a domain-separated
+ed25519 signature verified against `self.our_id`; the transport key alone is
+never accepted as proof of identity. Authority is cached per connection and must
+be re-established on reconnect. `GET_EVENT_CONTENT`, `GET_PRIVATE_CONTENT`, and
+`FEED_EVENT` all fail closed on non-public bodies for unauthenticated peers, and
+outbound replication never selects unauthenticated account routes or holder
+hints for private content. Legacy peers ignore unknown flag bits, so privacy is
+enforced by egress containment: unauthenticated peers never receive private
+bodies. `private_headers_are_public_but_bodies_require_own_identity_auth`,
+`auth_rejects_replayed_challenge`, and
+`unauthenticated_feed_event_does_not_ingest_private_body` cover these boundaries.
+
 Historical discovery can request header-only `GET_ANCESTORS` pages rooted at one
 event and full author identity. The client checks every signature, computed
 event ID, full author identity, and child-before-parent connectivity to the

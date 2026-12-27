@@ -13,9 +13,10 @@ use iroh::endpoint::{RecvStream, SendStream};
 use iroh_io::{TokioStreamReader, TokioStreamWriter};
 use rostra_core::bincode::STD_BINCODE_CONFIG;
 use rostra_core::event::{
-    EventContentRaw, EventExt as _, SignedEvent, VerifiedEvent, VerifiedEventContent,
+    EventContentRaw, EventExt as _, EventSignature, SignedEvent, VerifiedEvent, VerifiedEventContent,
+    sign_raw,
 };
-use rostra_core::id::{RostraId, ToShort as _};
+use rostra_core::id::{RostraId, RostraIdSecretKey, ToShort as _};
 use rostra_core::{ContentHash, MsgLen, ShortEventId};
 use rostra_util_error::BoxedErrorResult;
 use snafu::{OptionExt as _, ResultExt as _};
@@ -23,12 +24,16 @@ use tracing::trace;
 
 use crate::{
     DecodingBaoSnafu, DecodingSnafu, EncodingBaoSnafu, EventVerificationSnafu, FailedSnafu,
-    LOG_TARGET, MessageTooLargeSnafu, ReadSnafu, RpcResult, StreamConnectionSnafu, TrailerSnafu,
-    WriteSnafu,
+    LOG_TARGET, MessageTooLargeSnafu, ReadSnafu, RpcError, RpcResult, StreamConnectionSnafu,
+    TrailerSnafu, WriteSnafu,
 };
 
 #[derive(Debug, Clone)]
-pub struct Connection(iroh::endpoint::Connection, Arc<AtomicBool>);
+pub struct Connection(
+    iroh::endpoint::Connection,
+    Arc<AtomicBool>,
+    Arc<tokio::sync::OnceCell<()>>,
+);
 
 impl Connection {
     pub fn remote_id(&self) -> iroh::PublicKey {
@@ -108,8 +113,46 @@ impl GetAncestorsResponse {
 
 impl From<iroh::endpoint::Connection> for Connection {
     fn from(iroh_conn: iroh::endpoint::Connection) -> Self {
-        Self(iroh_conn, Arc::new(AtomicBool::new(true)))
+        Self(
+            iroh_conn,
+            Arc::new(AtomicBool::new(true)),
+            Arc::new(tokio::sync::OnceCell::new()),
+        )
     }
+}
+
+/// Signing capability for own-identity authentication over a p2p connection.
+pub trait OwnIdentitySigner: Send + Sync {
+    fn id(&self) -> RostraId;
+    fn sign_auth(&self, bytes: &[u8]) -> EventSignature;
+}
+
+impl OwnIdentitySigner for RostraIdSecretKey {
+    fn id(&self) -> RostraId {
+        RostraIdSecretKey::id(*self)
+    }
+
+    fn sign_auth(&self, bytes: &[u8]) -> EventSignature {
+        sign_raw(*self, bytes)
+    }
+}
+
+/// Domain separation for own-identity authentication over a p2p connection.
+pub const OWN_IDENTITY_AUTH_DOMAIN: &[u8] = b"rostra-p2p-v0/own-identity/v1";
+pub const RETURN_CODE_AUTH_DENIED: u8 = 2;
+pub const RETURN_CODE_CONTENT_DENIED: u8 = 3;
+
+/// Bytes signed to prove control of a `RostraId` over one iroh connection.
+pub fn own_identity_auth_bytes(
+    server_iroh_id: &[u8; 32],
+    challenge: &[u8; 32],
+) -> Vec<u8> {
+    let mut bytes =
+        Vec::with_capacity(OWN_IDENTITY_AUTH_DOMAIN.len() + server_iroh_id.len() + challenge.len());
+    bytes.extend_from_slice(OWN_IDENTITY_AUTH_DOMAIN);
+    bytes.extend_from_slice(server_iroh_id);
+    bytes.extend_from_slice(challenge);
+    bytes
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -144,6 +187,9 @@ impl fmt::Display for RpcId {
             Self::GET_HEAD => f.write_str("GET_HEAD"),
             Self::WAIT_FOLLOWERS_NEW_HEADS => f.write_str("WAIT_FOLLOWERS_NEW_HEADS"),
             Self::GET_ANCESTORS => f.write_str("GET_ANCESTORS"),
+            Self::GET_AUTH_CHALLENGE => f.write_str("GET_AUTH_CHALLENGE"),
+            Self::AUTH_OWN_IDENTITY => f.write_str("AUTH_OWN_IDENTITY"),
+            Self::GET_PRIVATE_CONTENT => f.write_str("GET_PRIVATE_CONTENT"),
             _ => write!(f, "UNKNOWN({})", self.0),
         }
     }
@@ -159,6 +205,9 @@ impl RpcId {
     pub const WAIT_FOLLOWERS_NEW_HEADS: Self = Self(6);
     /// Bounded, header-only ancestor lookahead.
     pub const GET_ANCESTORS: Self = Self(7);
+    pub const GET_AUTH_CHALLENGE: Self = Self(8);
+    pub const AUTH_OWN_IDENTITY: Self = Self(9);
+    pub const GET_PRIVATE_CONTENT: Self = Self(10);
     pub const fn const_from(value: u16) -> Self {
         Self(value)
     }
@@ -315,6 +364,34 @@ impl FeedEventResponse {
     pub const RETURN_CODE_TOO_LARGE: u8 = 3;
 }
 
+define_rpc!(
+    RpcId::GET_AUTH_CHALLENGE,
+    GetAuthChallengeRequest,
+    pub struct GetAuthChallengeRequest;,
+    GetAuthChallengeResponse,
+    pub struct GetAuthChallengeResponse(pub [u8; 32]);
+);
+
+define_rpc!(
+    RpcId::AUTH_OWN_IDENTITY,
+    AuthOwnIdentityRequest,
+    pub struct AuthOwnIdentityRequest {
+        pub signer: RostraId,
+        pub challenge: [u8; 32],
+        pub sig: EventSignature,
+    },
+    AuthOwnIdentityResponse,
+    pub struct AuthOwnIdentityResponse;
+);
+
+define_rpc!(
+    RpcId::GET_PRIVATE_CONTENT,
+    GetPrivateContentRequest,
+    pub struct GetPrivateContentRequest(pub ShortEventId);,
+    GetPrivateContentResponse,
+    pub struct GetPrivateContentResponse(pub bool);
+);
+
 fn rpc_request_to_bytes<R>(v: &R) -> Vec<u8>
 where
     R: Rpc,
@@ -349,6 +426,24 @@ fn rpc_request_to_bytes_test() {
     );
 }
 
+#[test]
+fn private_content_request_framing() {
+    let bytes = rpc_request_to_bytes(&GetPrivateContentRequest(ShortEventId::ZERO));
+    assert_eq!(&bytes[..2], &RpcId::GET_PRIVATE_CONTENT.0.to_be_bytes());
+    assert_eq!(&bytes[2..6], &16_u32.to_be_bytes());
+    assert_eq!(bytes.len(), 22);
+}
+
+#[test]
+fn own_identity_auth_bytes_are_domain_separated() {
+    let server = [7u8; 32];
+    let challenge = [9u8; 32];
+    let bytes = own_identity_auth_bytes(&server, &challenge);
+    assert!(bytes.starts_with(OWN_IDENTITY_AUTH_DOMAIN));
+    assert_eq!(&bytes[OWN_IDENTITY_AUTH_DOMAIN.len()..OWN_IDENTITY_AUTH_DOMAIN.len() + 32], &server);
+    assert_eq!(&bytes[OWN_IDENTITY_AUTH_DOMAIN.len() + 32..], &challenge);
+}
+
 impl Connection {
     /// Fetch bounded lookahead, falling back after any failed or cancelled
     /// probe.
@@ -381,7 +476,7 @@ impl Connection {
         Some(result)
     }
 
-    async fn make_rpc<R: Rpc>(&self, request: &R) -> RpcResult<<R as Rpc>::Response> {
+    pub async fn make_rpc<R: Rpc>(&self, request: &R) -> RpcResult<<R as Rpc>::Response> {
         let (mut send, mut recv) = self.0.open_bi().await.context(StreamConnectionSnafu)?;
 
         Self::write_rpc_request(&mut send, request).await?;
@@ -647,6 +742,72 @@ impl Connection {
         let (_resp, content) = self
             .make_rpc_with_extra_data_recv(
                 &GetEventContentRequest(event.event_id.to_short()),
+                |recv, resp| {
+                    let resp = resp.to_owned();
+                    Box::pin(async move {
+                        if resp.0 {
+                            Ok(Some(EventContentRaw::new(
+                                Connection::read_bao_content(
+                                    recv,
+                                    event.content_len(),
+                                    event.content_hash(),
+                                )
+                                .await?,
+                            )))
+                        } else {
+                            Ok(None)
+                        }
+                    })
+                },
+            )
+            .await?;
+
+        let verified_content = content.map(|content| {
+            VerifiedEventContent::verify(event, content)
+                .expect("Bao transfer should guarantee correct content was received")
+        });
+        Ok(verified_content.map(|content| (content, guard)))
+    }
+
+    /// Obtain a single-use authentication challenge from the remote server.
+    pub async fn get_auth_challenge(&self) -> RpcResult<[u8; 32]> {
+        Ok(self
+            .make_rpc(&GetAuthChallengeRequest)
+            .await?
+            .0)
+    }
+
+    /// Prove control of `secret`'s identity over this connection.
+    ///
+    /// Cached per connection: reconnects require a fresh handshake.
+    pub async fn ensure_own_identity_auth(&self, signer: &dyn OwnIdentitySigner) -> RpcResult<()> {
+        self.2
+            .get_or_try_init(|| async {
+                let challenge = self.get_auth_challenge().await?;
+                let server_id = *self.0.remote_id().as_bytes();
+                let bytes = own_identity_auth_bytes(&server_id, &challenge);
+                let sig = signer.sign_auth(&bytes);
+                self.make_rpc(&AuthOwnIdentityRequest {
+                    signer: signer.id(),
+                    challenge,
+                    sig,
+                })
+                .await?;
+                Ok::<_, RpcError>(())
+            })
+            .await?;
+        Ok(())
+    }
+
+    /// Fetch a private event body only, without transmitting any signed header.
+    pub async fn get_private_content_with_guard<G: Send>(
+        &self,
+        event: VerifiedEvent,
+        guard: G,
+    ) -> RpcResult<Option<(VerifiedEventContent, G)>> {
+        let (_resp, content) = self
+            .make_rpc_with_extra_data_recv(
+                &GetPrivateContentRequest(event.event_id.to_short()),
                 |recv, resp| {
                     let resp = resp.to_owned();
                     Box::pin(async move {

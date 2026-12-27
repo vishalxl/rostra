@@ -93,11 +93,16 @@ replicas that honor it, but the protocol cannot force remote or malicious
 replicas to erase bytes they already received. This best-effort limitation is
 fundamental to replicated peer-to-peer storage.
 
-Unknown flag bits are not produced by the current implementation, but readers
-accept and ignore bits they do not understand so later protocol versions can
-assign them. Current producers emit event version zero. Assigning semantics to
-a newer version requires explicit protocol support rather than assuming
-version-zero semantics.
+Bits 2..3 of `flags` encode a two-bit access class (high bit first): `0b00`
+public, `0b01` private own-endpoint-only body, `0b10` reserved for access-list
+events, `0b11` reserved. Headers always propagate so the signed DAG remains
+complete and verifiable; only non-public bodies are access controlled. Only the
+event's own `RostraId` may author a `0b01` event, and unknown or unrecognized
+classes fail closed on body delivery and ingestion. Other unknown flag bits are
+not produced by the current implementation, but readers accept and ignore bits
+they do not understand so later protocol versions can assign them. Current
+producers emit event version zero. Assigning semantics to a newer version
+requires explicit protocol support rather than assuming version-zero semantics.
 
 The database realization of separation, deletion, pruning, and out-of-order
 content is specified by

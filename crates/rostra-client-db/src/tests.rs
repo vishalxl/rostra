@@ -7276,3 +7276,48 @@ async fn missing_event_author_pagination_is_unique_bounded_and_exclusive() -> Bo
 
     Ok(())
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn private_event_access_class_admission() {
+    use rostra_core::event::AccessClass;
+
+    let own = RostraIdSecretKey::generate();
+    let foreign = RostraIdSecretKey::generate();
+    let (_dir, db) = temp_db(own.id()).await.expect("db");
+
+    let make = |secret: RostraIdSecretKey, class_bits: u8| {
+        let raw = EventContentRaw::new(vec![1, 2, 3]);
+        let mut event = Event::builder_raw_content()
+            .author(secret.id())
+            .kind(EventKind::NULL)
+            .content(&raw)
+            .build();
+        event.flags |= class_bits;
+        VerifiedEvent::verify_signed(secret.id(), event.signed_by(secret)).expect("valid event")
+    };
+
+    let own_private = make(own, AccessClass::PRIVATE_OWN_ONLY_BITS);
+    assert_eq!(own_private.access_class(), AccessClass::PrivateOwnOnly);
+    db.try_process_event(&own_private)
+        .await
+        .expect("own private event admitted");
+    assert!(db.get_event(own_private.event_id.to_short()).await.is_some());
+
+    let foreign_private = make(foreign, AccessClass::PRIVATE_OWN_ONLY_BITS);
+    assert!(matches!(
+        db.try_process_event(&foreign_private).await,
+        Err(crate::DbError::AccessClassRejected)
+    ));
+
+    let access_list_reserved = make(own, 0b0000_1000);
+    assert!(matches!(
+        db.try_process_event(&access_list_reserved).await,
+        Err(crate::DbError::AccessClassRejected)
+    ));
+
+    let reserved = make(own, 0b0000_1100);
+    assert!(matches!(
+        db.try_process_event(&reserved).await,
+        Err(crate::DbError::AccessClassRejected)
+    ));
+}

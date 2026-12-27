@@ -104,6 +104,15 @@ impl<T: EventSigner + ?Sized> EventSigner for Arc<T> {
     }
 }
 
+/// Capability to sign own-identity authentication challenges without exposing
+/// the underlying secret key to consumers.
+pub trait OwnIdentityAuthSigner:
+    rostra_p2p::connection::OwnIdentitySigner + Send + Sync
+{
+}
+
+impl OwnIdentityAuthSigner for RostraIdSecretKey {}
+
 /// Obtain and verify a signature over an unchanged candidate before admission.
 pub(crate) async fn sign(
     signer: &impl EventSigner,

@@ -1,14 +1,19 @@
+pub mod access_class;
 pub mod content;
 pub mod content_kind;
 
 use std::collections::BTreeSet;
 use std::{fmt, str};
 
+pub use access_class::*;
 pub use content::*;
 pub use content_kind::*;
 
 #[cfg(feature = "ed25519-dalek")]
 mod ed25519;
+
+#[cfg(feature = "ed25519-dalek")]
+pub use ed25519::sign_raw;
 
 #[cfg(feature = "serde")]
 mod serde;
@@ -82,6 +87,10 @@ pub trait EventExt {
     fn is_singleton(&self) -> bool {
         self.event().is_singleton()
     }
+
+    fn access_class(&self) -> AccessClass {
+        self.event().access_class()
+    }
 }
 
 /// An event (header), as encoded on the wire
@@ -126,6 +135,12 @@ pub struct Event {
     /// Bit `1` - singleton - only the event with the maximum
     /// `(event.timestamp, ShortEventId)` for a given `(kind, key)` matters, and
     /// previous ones can be considered deleted.
+    ///
+    /// Bits `2..3` encode a two-bit access class (high bit first):
+    /// `0b00` public, `0b01` private own-endpoint-only body,
+    /// `0b10` reserved for access-list events, `0b11` reserved.
+    /// Headers always propagate; only non-public bodies are access controlled.
+    /// Unrecognized classes must fail closed on body delivery.
     ///
     /// All other bits MUST be 0 when producing headers, but might
     /// gain meaning in the future, so should still be accepted and
@@ -216,6 +231,10 @@ impl Event {
 
     pub fn is_singleton(&self) -> bool {
         self.flags & Self::SINGLETON_FLAG != 0
+    }
+
+    pub fn access_class(&self) -> AccessClass {
+        AccessClass::from_flags(self.flags)
     }
 }
 

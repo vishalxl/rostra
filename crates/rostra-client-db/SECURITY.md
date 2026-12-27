@@ -1,5 +1,12 @@
 # Client database security and reliability
 
+Event ingestion admits `PrivateOwnOnly` (`Event::flags` bits 2..3 = `0b01`) only
+when the verified event author is the database's own identity; reserved and
+access-list classes fail closed with `DbError::AccessClassRejected` before any
+transactional mutation. Headers of admitted private events propagate normally;
+body serving authorization is enforced at the client RPC boundary.
+`tests::private_event_access_class_admission` protects this boundary.
+
 SocialPost mention indexing parses remote-authored Djot only after the shared
 `rostra-djot` source-size and conservative recursive-block-opener guard succeeds.
 Over-budget posts remain eligible for normal signed-event/content ingestion, but

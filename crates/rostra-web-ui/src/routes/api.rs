@@ -2,14 +2,15 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use axum::extract::{DefaultBodyLimit, FromRequest, FromRequestParts, Path, Query, Request, State};
-use axum::http::StatusCode;
+use axum::http::{StatusCode, header};
 use axum::http::request::Parts;
+use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use rostra_client_db::social::{EventPaginationCursor, ReceivedAtPaginationCursor};
 use rostra_core::event::{
-    Event, EventContentRaw, EventSignature, PersonaTag, PersonasTagsSelector, SignedEvent,
-    SocialPost, VerifiedEvent, VerifiedEventContent,
+    AccessClass, Event, EventContentRaw, EventExt, EventSignature, PersonaTag,
+    PersonasTagsSelector, SignedEvent, SocialPost, VerifiedEvent, VerifiedEventContent,
 };
 use rostra_core::id::{ExternalEventId, RostraId, RostraIdSecretKey};
 use rostra_core::{ShortEventId, Timestamp};
@@ -17,6 +18,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::routes::media_type::verify_avatar;
 use crate::{SharedState, UiState};
+
+#[cfg(test)]
+#[path = "api/tests.rs"]
+mod tests;
 
 const API_VERSION_HEADER: &str = "x-rostra-api-version";
 const API_CURRENT_VERSION: u32 = 0;
@@ -134,6 +139,10 @@ pub fn api_router() -> Router<Arc<UiState>> {
         .route("/{rostra_id}/notifications", get(get_notifications))
         .route("/{rostra_id}/posts", get(get_posts_by_author))
         .route("/{rostra_id}/posts/{event_id}", get(get_single_post))
+        .route(
+            "/{rostra_id}/private-event-content/{event_id}",
+            get(get_private_event_content),
+        )
         .route("/{rostra_id}/following", get(get_following_timeline))
         .route("/{rostra_id}/network", get(get_network_timeline))
 }
@@ -1343,4 +1352,76 @@ async fn get_network_timeline(
     });
 
     Ok(Json(TimelineResponse { posts, next_cursor }))
+}
+
+fn private_body_allowed<E: EventExt>(
+    id_secret: &RostraIdSecretKey,
+    rostra_id: RostraId,
+    event: Option<&E>,
+) -> bool {
+    id_secret.id() == rostra_id
+        && event.is_some_and(|event| {
+            event.author() == rostra_id && event.access_class() == AccessClass::PrivateOwnOnly
+        })
+}
+
+/// Serve the body of a private event only to a client proving control of the
+/// event's own `RostraId`. Headers are never returned on this route.
+async fn get_private_event_content(
+    State(state): State<SharedState>,
+    _version: ApiVersion,
+    ApiIdSecret(id_secret): ApiIdSecret,
+    Path((rostra_id, event_id_str)): Path<(RostraId, String)>,
+) -> ApiResult<Response> {
+    if id_secret.id() != rostra_id {
+        return Err(api_error(
+            StatusCode::FORBIDDEN,
+            "Secret key does not match the rostra_id",
+        ));
+    }
+
+    let event_id: ShortEventId = event_id_str
+        .parse()
+        .map_err(|_| api_error(StatusCode::BAD_REQUEST, "Invalid event_id format"))?;
+
+    state.load_client(rostra_id).await.map_err(|e| {
+        api_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("Failed to load client: {e}"),
+        )
+    })?;
+
+    let client = state.client(rostra_id).await.map_err(|e| {
+        api_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("Client error: {e}"),
+        )
+    })?;
+    let client_ref = client.client_ref().map_err(|e| {
+        api_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("Client ref error: {e}"),
+        )
+    })?;
+    let db = client_ref.db();
+
+    let not_found = || api_error(StatusCode::NOT_FOUND, "Private event content not found");
+    let event = db.get_event(event_id).await;
+    if !private_body_allowed(&id_secret, rostra_id, event.as_ref()) {
+        return Err(not_found());
+    }
+    let Some(content) = db.get_event_content(event_id).await else {
+        return Err(not_found());
+    };
+
+    Ok((
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, "application/octet-stream"),
+            (header::CACHE_CONTROL, "no-store"),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        ],
+        content.as_ref().to_vec(),
+    )
+        .into_response())
 }

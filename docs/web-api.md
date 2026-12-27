@@ -326,6 +326,38 @@ Returns a single post object (not wrapped in an array):
 
 Returns `404` if the post does not exist or does not belong to the given author.
 
+## Reading Private Event Bodies
+
+Private events (`Event::flags` access class `0b01`) propagate their signed
+headers normally, but their bodies are served only to a client that proves
+control of the event's own identity. On this instance, prove it with the same
+BIP39 secret used by managed writes:
+
+```
+GET /api/{rostra_id}/private-event-content/{event_id}
+X-Rostra-Api-Version: 0
+X-Rostra-Id-Secret: word1 word2 word3 ... word24
+```
+
+- `{rostra_id}` must match the secret (`403` otherwise; `401` if the secret
+  header is missing, `400` if malformed).
+- `{event_id}` is the short event ID from the public event header.
+- Only events authored by `{rostra_id}` with the private access class are
+  served; missing, public, or other-class events return `404`.
+- Success returns `200 OK` with `Content-Type: application/octet-stream`,
+  `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, and the raw
+  body bytes. No signed `Event` header is returned. Verify the bytes against
+  `content_hash` and `content_len` from the public header before ingestion.
+
+For remote own endpoints, the equivalent p2p fetch uses the signed
+`GET_AUTH_CHALLENGE` / `AUTH_OWN_IDENTITY` / `GET_PRIVATE_CONTENT` RPCs
+instead of this HTTP route.
+
+`scripts/post-private-media.sh "<24-word secret>" <file> [base_url] [mime]`
+uses `GET /api/{id}/heads` and `POST /api/{id}/publish` to upload a file as a
+private `SOCIAL_MEDIA` event followed by a private `SOCIAL_POST` that names the
+file and embeds it as `![<filename>](rostra-media:<media_event_id>)`.
+
 ## Reading Timelines
 
 Paginate through posts from people you follow or the wider network.

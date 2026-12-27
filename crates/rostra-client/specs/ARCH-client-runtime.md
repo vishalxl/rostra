@@ -43,6 +43,17 @@ addresses.
 ## Runtime tasks and flows
 
 The request handler serves graph heads, event envelopes, and content to peers.
+For events whose access class is not public, headers still propagate, but bodies
+are served only to remote endpoints that prove control of the client's own
+`RostraId`. Authentication uses a single-use server challenge bound to the iroh
+connection and a domain-separated ed25519 signature (`GET_AUTH_CHALLENGE`,
+`AUTH_OWN_IDENTITY`); the resulting authority is per connection and never
+inferred from the transport key or a claimed identity. `GET_PRIVATE_CONTENT`
+returns only the Bao body. Unauthenticated `GET_EVENT_CONTENT` and
+`FEED_EVENT` carry no private body; outbound replication restricts private-body
+reads to the own-identity account route and never uses holder hints. Legacy
+nodes ignore the class bit, so containment relies on never transmitting private
+bodies to unauthenticated peers.
 For a durable client, cooperating tasks react to database notifications and
 periodic discovery to:
 

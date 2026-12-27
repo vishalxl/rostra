@@ -37,5 +37,11 @@ clap = { workspace = true }
 serde_json = { workspace = true }
 serde = { workspace = true }
 
+[dev-dependencies]
+data-encoding = { workspace = true }
+reqwest = { workspace = true }
+rostra-core = { workspace = true, features = ["bincode", "ed25519-dalek", "serde"] }
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+
 [target.'cfg(unix)'.dependencies]
 duct = { workspace = true }

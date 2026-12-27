@@ -1,5 +1,5 @@
 use rostra_core::Timestamp;
-use rostra_core::event::{EventExt as _, VerifiedEvent, VerifiedEventContent};
+use rostra_core::event::{AccessClass, EventExt as _, VerifiedEvent, VerifiedEventContent};
 use rostra_core::id::ToShort as _;
 use rostra_util_error::FmtCompact as _;
 use tracing::{debug, info, warn};
@@ -7,10 +7,10 @@ use tracing::{debug, info, warn};
 use crate::event::ContentStoreRecord;
 use crate::process_event_content_ops::ProcessEventError;
 use crate::{
-    Database, DbResult, EventReceivedRecord, EventReceivedSource, InsertEventOutcome, LOG_TARGET,
-    ProcessEventState, WriteTransactionCtx, content_rc, content_store, events, events_by_time,
-    events_content_missing, events_content_state, events_heads, events_missing, events_received_at,
-    ids_data_usage, ids_full,
+    Database, DbError, DbResult, EventReceivedRecord, EventReceivedSource, InsertEventOutcome,
+    LOG_TARGET, ProcessEventState, WriteTransactionCtx, content_rc, content_store, events,
+    events_by_time, events_content_missing, events_content_state, events_heads, events_missing,
+    events_received_at, ids_data_usage, ids_full,
 };
 
 impl Database {
@@ -43,6 +43,11 @@ impl Database {
         source: EventReceivedSource,
         tx: &WriteTransactionCtx,
     ) -> DbResult<(InsertEventOutcome, ProcessEventState)> {
+        match event.access_class() {
+            AccessClass::Public => {}
+            AccessClass::PrivateOwnOnly if event.author() == self.self_id => {}
+            _ => return Err(DbError::AccessClassRejected),
+        }
         let before = self.payload_before_tx(tx, event)?;
         let result = self.process_event_inner_tx_with_source(event, now, source, tx)?;
         self.payload_after_tx(tx, before)?;

@@ -77,6 +77,7 @@ pub struct ClientNetworking {
     pub(crate) p2p_state: P2PState,
     pub(crate) connection_cache: ConnectionCache,
     id_endpoint_lookup: Arc<dyn IdEndpointLookup>,
+    own_identity_signer: std::sync::OnceLock<Arc<dyn crate::event_signer::OwnIdentityAuthSigner>>,
 }
 
 impl ClientNetworking {
@@ -93,7 +94,21 @@ impl ClientNetworking {
             p2p_state: P2PState::new(),
             connection_cache: ConnectionCache::new(),
             id_endpoint_lookup,
+            own_identity_signer: std::sync::OnceLock::new(),
         }
+    }
+
+    pub(crate) fn set_own_identity_signer(
+        &self,
+        signer: impl crate::event_signer::OwnIdentityAuthSigner + 'static,
+    ) {
+        let _ = self.own_identity_signer.set(Arc::new(signer));
+    }
+
+    pub(crate) fn own_identity_signer(
+        &self,
+    ) -> Option<&Arc<dyn crate::event_signer::OwnIdentityAuthSigner>> {
+        self.own_identity_signer.get()
     }
 
     /// Access in-memory P2P connection state for debugging.

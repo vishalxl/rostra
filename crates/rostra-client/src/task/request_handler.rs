@@ -1,21 +1,26 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use futures::StreamExt as _;
 use futures::stream::FuturesUnordered;
 use iroh::Endpoint;
 use iroh::endpoint::Incoming;
 use rostra_client_db::{CurrentState, DbError, IdsFolloweesRecord, IdsFollowersRecord};
-use rostra_core::event::{EventContentRaw, EventExt as _, VerifiedEvent, VerifiedEventContent};
+use rostra_core::event::{
+    AccessClass, Event, EventContentRaw, EventExt as _, VerifiedEvent, VerifiedEventContent,
+};
 use rostra_core::id::RostraId;
 use rostra_p2p::RpcError;
 use rostra_p2p::connection::{
-    ANCESTOR_PAGE_EVENTS, Connection, FeedEventRequest, FeedEventResponse, GetAncestorsRequest,
-    GetAncestorsResponse, GetEventContentRequest, GetEventContentResponse, GetEventRequest,
-    GetEventResponse, GetHeadRequest, GetHeadResponse, MAX_REQUEST_SIZE, PingRequest, PingResponse,
-    RpcId, RpcMessage as _, WaitFollowersNewHeadsRequest, WaitFollowersNewHeadsResponse,
-    WaitHeadUpdateRequest, WaitHeadUpdateResponse,
+    ANCESTOR_PAGE_EVENTS, AuthOwnIdentityRequest, AuthOwnIdentityResponse, Connection,
+    FeedEventRequest, FeedEventResponse, GetAncestorsRequest, GetAncestorsResponse,
+    GetAuthChallengeResponse, GetEventContentRequest,
+    GetEventContentResponse, GetEventRequest, GetEventResponse, GetHeadRequest, GetHeadResponse,
+    GetPrivateContentRequest, GetPrivateContentResponse, MAX_REQUEST_SIZE, PingRequest,
+    PingResponse, RETURN_CODE_AUTH_DENIED, RETURN_CODE_CONTENT_DENIED, RpcId, RpcMessage as _,
+    WaitFollowersNewHeadsRequest, WaitFollowersNewHeadsResponse, WaitHeadUpdateRequest,
+    WaitHeadUpdateResponse, own_identity_auth_bytes,
 };
 use rostra_p2p::util::ToShort as _;
 use rostra_util_error::{BoxedError, FmtCompact as _};
@@ -50,6 +55,11 @@ const INBOUND_IDLE_TIMEOUT: Duration = Duration::from_secs(2 * 60);
 
 /// Maximum time a peer may spend sending one bounded request header.
 const INBOUND_REQUEST_HEADER_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Lifetime of an unused own-identity authentication challenge.
+const AUTH_CHALLENGE_TTL: Duration = Duration::from_secs(60);
+/// Bound on outstanding challenges and authenticated transport endpoints.
+const AUTH_STATE_LIMIT: usize = 256;
 
 /// Maximum complete lifetime of an ordinary finite RPC.
 #[cfg(not(test))]
@@ -171,6 +181,8 @@ pub struct RequestHandler {
     self_followees: CurrentState<Arc<HashMap<RostraId, IdsFolloweesRecord>>>,
     self_followers: CurrentState<Arc<HashMap<RostraId, IdsFollowersRecord>>>,
     inbound_admission: InboundAdmission,
+    auth_challenges: Arc<tokio::sync::Mutex<HashMap<(iroh::EndpointId, [u8; 32]), Instant>>>,
+    own_identity_peers: Arc<tokio::sync::Mutex<HashSet<iroh::EndpointId>>>,
 }
 
 impl RequestHandler {
@@ -184,6 +196,8 @@ impl RequestHandler {
             self_followees: client.self_followees_subscribe(),
             self_followers: client.self_followers_subscribe(),
             inbound_admission: InboundAdmission::new(),
+            auth_challenges: Arc::new(tokio::sync::Mutex::new(HashMap::new())),
+            own_identity_peers: Arc::new(tokio::sync::Mutex::new(HashSet::new())),
         }
         .into()
     }
@@ -324,7 +338,24 @@ impl RequestHandler {
                                     handler.handle_get_ancestors(req_msg, send, recv).await
                                 }
                                 RpcId::GET_EVENT_CONTENT => {
-                                    handler.handle_get_event_content(req_msg, send, recv).await
+                                    handler
+                                        .handle_get_event_content(req_msg, send, recv, source)
+                                        .await
+                                }
+                                RpcId::GET_AUTH_CHALLENGE => {
+                                    handler
+                                        .handle_get_auth_challenge(send, source)
+                                        .await
+                                }
+                                RpcId::AUTH_OWN_IDENTITY => {
+                                    handler
+                                        .handle_auth_own_identity(req_msg, send, source)
+                                        .await
+                                }
+                                RpcId::GET_PRIVATE_CONTENT => {
+                                    handler
+                                        .handle_get_private_content(req_msg, send, recv, source)
+                                        .await
                                 }
                                 RpcId::WAIT_HEAD_UPDATE => {
                                     handler.handle_wait_head_update(req_msg, send, recv).await
@@ -361,6 +392,137 @@ impl RequestHandler {
                 Some(_) = rpc_tasks.next(), if !rpc_tasks.is_empty() => {}
             }
         }
+    }
+
+    async fn issue_auth_challenge(&self, source: iroh::EndpointId) -> [u8; 32] {
+        let challenge: [u8; 32] = rand::random();
+        let mut challenges = self.auth_challenges.lock().await;
+        let now = Instant::now();
+        challenges.retain(|_, issued| now.duration_since(*issued) < AUTH_CHALLENGE_TTL);
+        if challenges.len() >= AUTH_STATE_LIMIT {
+            challenges.clear();
+        }
+        challenges.insert((source, challenge), now);
+        challenge
+    }
+
+    async fn verify_own_identity(
+        &self,
+        source: iroh::EndpointId,
+        req: AuthOwnIdentityRequest,
+    ) -> bool {
+        let issued = {
+            let mut challenges = self.auth_challenges.lock().await;
+            challenges.remove(&(source, req.challenge))
+        };
+        let Some(issued) = issued else {
+            return false;
+        };
+        if issued.elapsed() >= AUTH_CHALLENGE_TTL || req.signer != self.our_id {
+            return false;
+        }
+        let server_id = *self.endpoint.id().as_bytes();
+        let bytes = own_identity_auth_bytes(&server_id, &req.challenge);
+        if Event::verify_signature_raw(&bytes, req.sig, req.signer).is_err() {
+            return false;
+        }
+        let mut peers = self.own_identity_peers.lock().await;
+        if !peers.contains(&source) && peers.len() >= AUTH_STATE_LIMIT {
+            peers.clear();
+        }
+        peers.insert(source);
+        true
+    }
+
+    async fn is_own_identity(&self, source: iroh::EndpointId) -> bool {
+        self.own_identity_peers.lock().await.contains(&source)
+    }
+
+    async fn handle_get_auth_challenge(
+        &self,
+        mut send: iroh::endpoint::SendStream,
+        source: iroh::EndpointId,
+    ) -> Result<(), IncomingConnectionError> {
+        let challenge = self.issue_auth_challenge(source).await;
+        Connection::write_success_return_code(&mut send)
+            .await
+            .context(RpcSnafu)?;
+        Connection::write_message(&mut send, &GetAuthChallengeResponse(challenge))
+            .await
+            .context(RpcSnafu)?;
+        Ok(())
+    }
+
+    async fn handle_auth_own_identity(
+        &self,
+        req_msg: Vec<u8>,
+        mut send: iroh::endpoint::SendStream,
+        source: iroh::EndpointId,
+    ) -> Result<(), IncomingConnectionError> {
+        let req =
+            AuthOwnIdentityRequest::decode_whole::<MAX_REQUEST_SIZE>(&req_msg)
+                .context(DecodingSnafu)?;
+        if !self.verify_own_identity(source, req).await {
+            Connection::write_return_code(&mut send, RETURN_CODE_AUTH_DENIED)
+                .await
+                .context(RpcSnafu)?;
+            return Ok(());
+        }
+        Connection::write_success_return_code(&mut send)
+            .await
+            .context(RpcSnafu)?;
+        Connection::write_message(&mut send, &AuthOwnIdentityResponse)
+            .await
+            .context(RpcSnafu)?;
+        Ok(())
+    }
+
+    async fn handle_get_private_content(
+        &self,
+        req_msg: Vec<u8>,
+        mut send: iroh::endpoint::SendStream,
+        _read: iroh::endpoint::RecvStream,
+        source: iroh::EndpointId,
+    ) -> Result<(), IncomingConnectionError> {
+        if !self.is_own_identity(source).await {
+            Connection::write_return_code(&mut send, RETURN_CODE_CONTENT_DENIED)
+                .await
+                .context(RpcSnafu)?;
+            return Ok(());
+        }
+        let GetPrivateContentRequest(event_id) =
+            GetPrivateContentRequest::decode_whole::<MAX_REQUEST_SIZE>(&req_msg)
+                .context(DecodingSnafu)?;
+        let client = self.client.client_ref()?;
+        let db = client.db();
+        let Some(event) = db.get_event(event_id).await else {
+            Connection::write_success_return_code(&mut send)
+                .await
+                .context(RpcSnafu)?;
+            Connection::write_message(&mut send, &GetPrivateContentResponse(false))
+                .await
+                .context(RpcSnafu)?;
+            return Ok(());
+        };
+        let allowed = event.author() == self.our_id
+            && event.access_class() == AccessClass::PrivateOwnOnly;
+        let content = if allowed {
+            db.get_event_content(event_id).await
+        } else {
+            None
+        };
+        Connection::write_success_return_code(&mut send)
+            .await
+            .context(RpcSnafu)?;
+        Connection::write_message(&mut send, &GetPrivateContentResponse(content.is_some()))
+            .await
+            .context(RpcSnafu)?;
+        if let Some(content) = content {
+            Connection::write_bao_content(&mut send, content.as_ref(), event.content_hash())
+                .await
+                .context(RpcSnafu)?;
+        }
+        Ok(())
     }
 
     async fn handle_ping_request(
@@ -402,6 +564,8 @@ impl RequestHandler {
         let event = VerifiedEvent::verify_received_as_is(event)
             .boxed()
             .context(InvalidRequestSnafu)?;
+        let private_body_allowed =
+            event.access_class() == AccessClass::Public || self.is_own_identity(source).await;
         let reservation = {
             let client = self.client.app_ref_opt().context(ExitingSnafu)?;
 
@@ -417,6 +581,15 @@ impl RequestHandler {
             }
 
             let (inserted, _) = client.db().try_process_event(&event).await?;
+            if !private_body_allowed {
+                Connection::write_return_code(
+                    &mut send,
+                    FeedEventResponse::RETURN_CODE_DOES_NOT_NEED,
+                )
+                .await
+                .context(RpcSnafu)?;
+                return Ok(());
+            }
             // Header admission has committed, including duplicate/empty heads.
             // A transport is only a potential holder, never the event's author.
             client
@@ -603,6 +776,7 @@ impl RequestHandler {
         req_msg: Vec<u8>,
         mut send: iroh::endpoint::SendStream,
         _read: iroh::endpoint::RecvStream,
+        source: iroh::EndpointId,
     ) -> Result<(), IncomingConnectionError> {
         let GetEventContentRequest(event_id) =
             GetEventContentRequest::decode_whole::<MAX_REQUEST_SIZE>(&req_msg)
@@ -611,6 +785,20 @@ impl RequestHandler {
         let client = self.client.client_ref()?;
         let db = client.db();
 
+        let event = db.get_event(event_id).await;
+        let allowed = match &event {
+            Some(event) => {
+                event.access_class().is_public()
+                    || (event.author() == self.our_id && self.is_own_identity(source).await)
+            }
+            None => true,
+        };
+        if !allowed {
+            Connection::write_return_code(&mut send, RETURN_CODE_CONTENT_DENIED)
+                .await
+                .context(RpcSnafu)?;
+            return Ok(());
+        }
         let content = db.get_event_content(event_id).await;
 
         Connection::write_success_return_code(&mut send)
@@ -622,10 +810,7 @@ impl RequestHandler {
             .context(RpcSnafu)?;
 
         if let Some(content) = content {
-            let event = db
-                .get_event(event_id)
-                .await
-                .expect("Must have event if we have content");
+            let event = event.expect("Must have event if we have content");
             Connection::write_bao_content(&mut send, content.as_ref(), event.content_hash())
                 .await
                 .context(RpcSnafu)?;

@@ -321,6 +321,18 @@ external browser daemon. Treat the daemon, browser process, local host, page
 content, and development identity as security boundaries rather than ordinary
 test fixtures.
 
+## Private-event body HTTP access
+
+`GET /api/{rostra_id}/private-event-content/{event_id}` serves only the body of
+an own-authored `PrivateOwnOnly` event and requires `X-Rostra-Api-Version: 0`
+plus `X-Rostra-Id-Secret` proving control of `{rostra_id}`. A mismatched secret
+returns 403, a missing or malformed secret 401/400, and missing, public, or
+foreign events 404 uniformly. Responses contain raw body bytes with
+`Cache-Control: no-store` and `X-Content-Type-Options: nosniff`, never a signed
+`Event` header; callers verify the bytes against the public header's
+`content_hash` and `content_len`. This route and the p2p `GET_PRIVATE_CONTENT`
+RPC enforce the same access-class and own-identity boundary.
+
 ## Canonical resource URL resolution
 
 First-party UI routes accept legacy full RostraId and EventId path components,

@@ -640,6 +640,7 @@ impl Client {
         );
         announcement_result.context(LocalAnnouncementStorageSnafu)?;
         self.active.store(true, SeqCst);
+        self.networking.set_own_identity_signer(id_secret);
         self.start_pkarr_id_publisher(id_secret);
         self.start_head_merger(id_secret);
         if self.is_mode_full {

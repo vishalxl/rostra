@@ -39,6 +39,12 @@ impl Event {
     }
 }
 
+/// Sign arbitrary domain-separated protocol bytes with an identity key.
+pub fn sign_raw(secret_key: crate::id::RostraIdSecretKey, bytes: &[u8]) -> super::EventSignature {
+    use ed25519_dalek::Signer as _;
+    ed25519_dalek::SigningKey::from(secret_key).sign(bytes).into()
+}
+
 impl From<ed25519_dalek::Signature> for EventSignature {
     fn from(value: ed25519_dalek::Signature) -> Self {
         Self(value.to_bytes())

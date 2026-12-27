@@ -576,6 +576,8 @@ pub enum DbError {
     PayloadAccountingNotReady,
     #[snafu(display("Payload maintenance limit exceeds the supported maximum"))]
     PayloadMaintenanceLimit,
+    #[snafu(display("Event access class is not admitted by this identity"))]
+    AccessClassRejected,
     #[snafu(display("Database error"))]
     Database {
         source: redb::DatabaseError,
