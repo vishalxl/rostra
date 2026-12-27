@@ -353,10 +353,12 @@ For remote own endpoints, the equivalent p2p fetch uses the signed
 `GET_AUTH_CHALLENGE` / `AUTH_OWN_IDENTITY` / `GET_PRIVATE_CONTENT` RPCs
 instead of this HTTP route.
 
-`scripts/post-private-media.sh "<24-word secret>" <file> [base_url] [mime]`
-uses `GET /api/{id}/heads` and `POST /api/{id}/publish` to upload a file as a
-private `SOCIAL_MEDIA` event followed by a private `SOCIAL_POST` that names the
-file and embeds it as `![<filename>](rostra-media:<media_event_id>)`.
+`scripts/post-private-media.sh <file> [base_url] [mime]` reads the 24-word
+secret from `~/.ssh/rostra_secret` (and optionally verifies `~/.ssh/rostra_id`
+when present), then uses `GET /api/{id}/heads` and `POST /api/{id}/publish` to
+upload a file as a private `SOCIAL_MEDIA` event followed by a private
+`SOCIAL_POST` that names the file and embeds it as
+`![<filename>](rostra-media:<media_event_id>)`.
 
 ## Reading Timelines
 

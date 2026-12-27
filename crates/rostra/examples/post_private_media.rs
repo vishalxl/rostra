@@ -6,6 +6,7 @@
 mod tests;
 
 use std::collections::BTreeSet;
+use std::io::Read as _;
 use std::path::Path;
 
 use anyhow::{Context as _, Result, bail};
@@ -24,18 +25,25 @@ const MAX_MEDIA_BYTES: u64 = 900_000;
 #[tokio::main]
 async fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().collect();
-    if args.len() != 5 {
+    if !(4..=5).contains(&args.len()) {
         eprintln!(
-            "usage: post_private_media <base_url> <bip39_mnemonic> <file> <mime>"
+            "usage: post_private_media <base_url> <file> <mime> [expected_rostra_id] (mnemonic on stdin)"
         );
         std::process::exit(2);
     }
     let base = args[1].trim_end_matches('/');
-    let secret: RostraIdSecretKey = args[2]
+    let file_path = &args[2];
+    let mime = &args[3];
+    let expected_id = args.get(4).map(String::as_str);
+
+    let mut mnemonic = String::new();
+    std::io::stdin()
+        .read_to_string(&mut mnemonic)
+        .context("reading BIP39 mnemonic from stdin")?;
+    let secret: RostraIdSecretKey = mnemonic
+        .trim()
         .parse()
         .context("invalid 24-word BIP39 mnemonic")?;
-    let file_path = &args[3];
-    let mime = &args[4];
 
     let metadata = std::fs::metadata(file_path)
         .with_context(|| format!("cannot stat {file_path}"))?;
@@ -47,6 +55,17 @@ async fn main() -> Result<()> {
     }
 
     let rostra_id = secret.id();
+    if let Some(expected) = expected_id {
+        let expected: rostra_core::id::RostraId = expected
+            .trim()
+            .parse()
+            .context("invalid expected RostraId")?;
+        if expected != rostra_id {
+            bail!(
+                "expected RostraId {expected} does not match the secret's identity {rostra_id}"
+            );
+        }
+    }
     let api = format!("{base}/api/{rostra_id}");
     let client = reqwest::Client::new();
 
